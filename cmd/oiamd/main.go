@@ -3,20 +3,29 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zivenyang/oiam/internal/config"
+	"github.com/zivenyang/oiam/internal/db"
 	"github.com/zivenyang/oiam/internal/health"
+	"github.com/zivenyang/oiam/internal/keyring"
+	"github.com/zivenyang/oiam/internal/oidcop"
+	"github.com/zivenyang/oiam/internal/platform"
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
@@ -26,45 +35,106 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	dsn := os.Getenv("OIAM_DATABASE_URL")
-	if dsn == "" {
-		return errors.New("OIAM_DATABASE_URL is required")
-	}
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		// pgx configuration errors can include connection parameters.
-		return errors.New("invalid database configuration")
-	}
-	defer pool.Close()
-
-	addr := os.Getenv("OIAM_LISTEN_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:18090"
-	}
-	listener, err := net.Listen("tcp", addr)
+	cfg, err := config.Load(true)
 	if err != nil {
 		return err
 	}
+	tlsConfig, err := serverTLS(cfg)
+	if err != nil {
+		return err
+	}
+
+	startup, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	pool, err := db.Open(startup, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := db.Migrate(startup, pool); err != nil {
+		return err
+	}
+	store := platform.Store{Pool: pool}
+	if err := store.BindIssuer(startup, cfg.Issuer); err != nil {
+		return err
+	}
+	keys := keyring.New(pool, cfg.WrapKey)
+	if err := keys.Ensure(startup); err != nil {
+		return errors.New("OIDC signing key initialization failed")
+	}
+	// M1 has no production login authority. Only tests supply a Source.
+	provider, err := oidcop.New(startup, pool, keys, cfg.Issuer, cfg.CryptoKey, nil)
+	if err != nil {
+		return errors.New("OIDC provider initialization failed")
+	}
+	cancel()
+
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		return errors.New("cannot listen on OIAM_LISTEN_ADDR")
+	}
+	defer listener.Close()
+	mux := http.NewServeMux()
+	checks := health.Handler(pool.Ping)
+	mux.Handle("/livez", checks)
+	mux.Handle("/readyz", checks)
+	mux.Handle("/", provider)
 	srv := &http.Server{
-		Handler:           health.Handler(pool.Ping),
+		Handler:           mux,
+		TLSConfig:         tlsConfig,
+		ErrorLog:          log.New(httpLog{}, "", 0),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 	errs := make(chan error, 1)
-	go func() { errs <- srv.Serve(listener) }()
+	go func() { errs <- srv.ServeTLS(listener, "", "") }()
 	slog.Info("oiamd listening", "address", listener.Addr().String())
-	select {
-	case err := <-errs:
-		return err
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdown); err != nil {
-			_ = srv.Close()
-			return err
+	tick := time.NewTicker(5 * time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-errs:
+			return errors.New("HTTPS listener stopped unexpectedly")
+		case <-tick.C:
+			cleanup, done := context.WithTimeout(ctx, 30*time.Second)
+			if err := errors.Join(store.Cleanup(cleanup), keys.Cleanup(cleanup)); err != nil {
+				slog.Error("expired state cleanup failed")
+			}
+			done()
+		case <-ctx.Done():
+			shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
+			defer done()
+			if err := srv.Shutdown(shutdown); err != nil {
+				_ = srv.Close()
+				return errors.New("HTTPS shutdown did not complete")
+			}
+			slog.Info("oiamd stopped")
+			return nil
 		}
-		return nil
 	}
+}
+
+func serverTLS(cfg config.Config) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSKeyFile)
+	if err != nil {
+		return nil, errors.New("cannot load TLS certificate and private key")
+	}
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	issuer, parseErr := url.Parse(cfg.Issuer)
+	now := time.Now()
+	if err != nil || parseErr != nil || leaf.VerifyHostname(issuer.Hostname()) != nil ||
+		now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return nil, errors.New("invalid TLS certificate for issuer")
+	}
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+}
+
+// net/http diagnostics may include untrusted handshake input or panic values.
+type httpLog struct{}
+
+func (httpLog) Write(p []byte) (int, error) {
+	slog.Warn("HTTP transport error")
+	return len(p), nil
 }
