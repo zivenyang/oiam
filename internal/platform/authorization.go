@@ -1,0 +1,133 @@
+package platform
+
+import (
+	"context"
+	"crypto/rand"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type Authorization struct {
+	ID, ClientID, RedirectURI   string
+	State, Nonce, Challenge     string
+	Subject, SessionID, GrantID string
+	AuthTime, SessionExpiry     time.Time
+}
+
+func (s Store) Begin(ctx context.Context, a Authorization, browser string) error {
+	if browser == "" {
+		return ErrDenied
+	}
+	_, err := s.Pool.Exec(ctx, `INSERT INTO auth_requests
+        (id,client_id,redirect_uri,state,nonce,challenge,browser_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		a.ID, a.ClientID, a.RedirectURI, a.State, a.Nonce, a.Challenge, digest(browser))
+	return err
+}
+
+// Both the browser callback and token exchange require a current grant.
+// Lock the request exclusively and share-lock its dependencies until commit.
+// Concurrent revocation either precedes this decision or invalidates the result.
+const liveRequest = `SELECT r.id,r.client_id,r.redirect_uri,r.state,r.nonce,r.challenge,
+        s.subject::text,s.id::text,g.id::text,s.auth_time,s.expires_at
+    FROM auth_requests r
+    JOIN platform_sessions s ON s.id=r.session_id
+    JOIN subjects u ON u.id=s.subject AND u.security_version=s.security_version
+    JOIN oauth_clients c ON c.id=r.client_id
+    JOIN applications a ON a.id=c.app_id
+    JOIN app_grants g ON g.id=r.grant_id AND g.subject=u.id AND g.app_id=a.id
+    WHERE u.enabled AND c.enabled AND a.enabled AND s.revoked_at IS NULL
+        AND s.expires_at>clock_timestamp() AND r.expires_at>clock_timestamp() AND `
+
+const lockRequest = " FOR UPDATE OF r FOR SHARE OF u,s,g,a,c"
+
+func Callback(ctx context.Context, tx pgx.Tx, id, browser string) (Authorization, error) {
+	return readAuthorization(tx.QueryRow(ctx, liveRequest+
+		"r.id=$1 AND r.browser_hash=$2 AND r.code_hash IS NULL"+lockRequest, id, digest(browser)))
+}
+
+func Exchange(ctx context.Context, tx pgx.Tx, code string) (Authorization, error) {
+	return readAuthorization(tx.QueryRow(ctx, liveRequest+"r.code_hash=$1"+lockRequest, digest(code)))
+}
+
+func readAuthorization(row pgx.Row) (Authorization, error) {
+	var a Authorization
+	err := row.Scan(&a.ID, &a.ClientID, &a.RedirectURI, &a.State, &a.Nonce, &a.Challenge,
+		&a.Subject, &a.SessionID, &a.GrantID, &a.AuthTime, &a.SessionExpiry)
+	return a, err
+}
+
+func SaveCode(ctx context.Context, tx pgx.Tx, id, code string) error {
+	tag, err := tx.Exec(ctx, `UPDATE auth_requests SET code_hash=$2,
+        expires_at=least(expires_at,clock_timestamp()+interval '60 seconds')
+        WHERE id=$1 AND session_id IS NOT NULL AND code_hash IS NULL AND expires_at>clock_timestamp()`, id, digest(code))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrDenied
+	}
+	return nil
+}
+
+// Finish is called after signing. Failing this final conditional delete also
+// rolls back the token and audit event. The response must wait for commit.
+func Finish(ctx context.Context, tx pgx.Tx, id string) error {
+	tag, err := tx.Exec(ctx, `DELETE FROM auth_requests r USING platform_sessions s
+        WHERE r.id=$1 AND r.code_hash IS NOT NULL AND r.expires_at>clock_timestamp()
+        AND s.id=r.session_id AND s.expires_at>clock_timestamp() AND s.revoked_at IS NULL`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrDenied
+	}
+	return nil
+}
+
+const TokenLifetime = 5 * time.Minute
+
+func Issue(ctx context.Context, tx pgx.Tx, a Authorization) (string, time.Time, error) {
+	tokenID := rand.Text()
+	expires := time.Now().Add(TokenLifetime)
+	if a.SessionExpiry.Before(expires) {
+		expires = a.SessionExpiry
+	}
+	if time.Until(expires) < time.Second {
+		return "", time.Time{}, ErrDenied
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO access_tokens (token_hash,client_id,session_id,grant_id,expires_at)
+        VALUES ($1,$2,$3,$4,$5)`, digest(tokenID), a.ClientID, a.SessionID, a.GrantID, expires)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return tokenID, expires, audit(ctx, tx, "token.issued", a.Subject, a.ClientID, a.SessionID)
+}
+
+func (s Store) UserInfo(ctx context.Context, id, subject string) (string, error) {
+	var sid string
+	err := s.Pool.QueryRow(ctx, `SELECT s.id::text FROM access_tokens t
+        JOIN platform_sessions s ON s.id=t.session_id
+        JOIN subjects u ON u.id=s.subject AND u.security_version=s.security_version
+        JOIN oauth_clients c ON c.id=t.client_id
+        JOIN applications a ON a.id=c.app_id
+        JOIN app_grants g ON g.id=t.grant_id AND g.subject=u.id AND g.app_id=a.id
+        WHERE t.token_hash=$1 AND u.id=$2 AND t.revoked_at IS NULL AND s.revoked_at IS NULL
+        AND t.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp()
+        AND u.enabled AND a.enabled AND c.enabled`, digest(id), subject).Scan(&sid)
+	return sid, err
+}
+
+func (s Store) RevokeToken(ctx context.Context, id, subject, client string) error {
+	if id == "" || !validUUID(subject) {
+		return nil
+	} // RFC 7009, unknown token
+	_, err := s.Pool.Exec(ctx, `WITH changed AS (
+        UPDATE access_tokens t SET revoked_at=now() FROM platform_sessions s
+        WHERE t.token_hash=$1 AND t.client_id=$2 AND t.session_id=s.id AND s.subject=$3
+        AND t.revoked_at IS NULL RETURNING t.session_id, t.client_id,s.subject)
+        INSERT INTO audit_events(kind,session_id,client_id,subject)
+        SELECT 'token.revoked',session_id,client_id,subject FROM changed`, digest(id), client, subject)
+	return err
+}

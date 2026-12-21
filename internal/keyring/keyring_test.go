@@ -71,7 +71,7 @@ func TestPersistentKeys(t *testing.T) {
 	if err != nil || retired != 2 {
 		t.Fatal("retired keys must keep only their public part during overlap")
 	}
-	err = db.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE kind = 'oidc.key.rotated'").Scan(&rotations)
+	err = db.QueryRow(ctx, "SELECT count(DISTINCT key_id) FROM audit_events WHERE kind = 'oidc.key.rotated'").Scan(&rotations)
 	if err != nil || rotations != 2 {
 		t.Fatal("missing rotation audit")
 	}

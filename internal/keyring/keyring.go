@@ -85,7 +85,7 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO audit_events (kind) VALUES ($1)", event)
+		_, err = tx.Exec(ctx, "INSERT INTO audit_events (kind,key_id) VALUES ($1,$2)", event, kid)
 		return err
 	})
 }
