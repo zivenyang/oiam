@@ -2,6 +2,7 @@ package oidcop_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -66,6 +67,41 @@ func TestExchangeAndGrantRemoval(t *testing.T) {
 	f.userInfo(t, existing, http.StatusUnauthorized)
 	f.userInfo(t, r.tokens, http.StatusUnauthorized)
 	f.rejectExchange(t, f.auth, pending)
+}
+
+// Force the inverse ordering: the real revocation has locked the grant
+// and is waiting for its cascading delete when the exchange begins.
+func TestGrantRemovalBeforeExchange(t *testing.T) {
+	f := setup(t)
+	pending := f.authorize(t)
+	block, err := f.store.Pool.Begin(f.ctx)
+	check(t, err)
+	defer block.Rollback(f.ctx)
+	_, err = block.Exec(f.ctx, "SELECT id FROM auth_requests FOR UPDATE")
+	check(t, err)
+
+	removed := make(chan error, 1)
+	go func() { removed <- f.store.RemoveGrant(f.ctx, app, subject) }()
+	removerPID := waitForBlock(t, block, block.Conn().PgConn().PID())
+	exchanged := make(chan error, 1)
+	go func() {
+		_, err := f.auth.Exchange(f.ctx, pending.code, oauth2.VerifierOption(pending.verifier))
+		exchanged <- err
+	}()
+	waitForBlock(t, block, removerPID)
+	check(t, block.Rollback(f.ctx))
+	check(t, <-removed)
+	var response *oauth2.RetrieveError
+	if !errors.As(<-exchanged, &response) || response.Response.StatusCode != http.StatusBadRequest || response.ErrorCode != "invalid_grant" {
+		t.Fatal("expected invalid_grant after concurrent removal")
+	}
+	var clean bool
+	check(t, f.store.Pool.QueryRow(f.ctx, `SELECT NOT EXISTS(SELECT FROM access_tokens)
+        AND NOT EXISTS(SELECT FROM audit_events WHERE kind='token.issued')
+        AND NOT EXISTS(SELECT FROM auth_requests)`).Scan(&clean))
+	if !clean {
+		t.Fatal("removal left a pending request or an issuance")
+	}
 }
 
 func TestDeadlinesWhileWaitingForLocks(t *testing.T) {
