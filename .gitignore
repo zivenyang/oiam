@@ -1,0 +1,12 @@
+/bin/
+/.local/
+/coverage.*
+*.test
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.DS_Store
+.idea/
+.vscode/

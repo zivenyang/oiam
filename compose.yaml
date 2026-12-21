@@ -1,0 +1,24 @@
+# Local development only. Keep the database on loopback.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: oiam
+      POSTGRES_DB: oiam
+      POSTGRES_PASSWORD_FILE: /run/secrets/dev_password
+    secrets:
+      - dev_password
+    ports:
+      - "127.0.0.1:${OIAM_DEV_PG_PORT:-15439}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oiam", "-d", "oiam"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+secrets:
+  dev_password:
+    file: ./.local/pg-password
+volumes:
+  pgdata:
