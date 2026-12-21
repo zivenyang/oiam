@@ -26,42 +26,49 @@ func (s Store) Begin(ctx context.Context, a Authorization, browser string) error
 	return err
 }
 
-// Both the browser callback and token exchange require a current grant.
-// Lock the request exclusively and share-lock its dependencies until commit.
-// Concurrent revocation either precedes this decision or invalidates the result.
-const liveRequest = `SELECT r.id,r.client_id,r.redirect_uri,r.state,r.nonce,r.challenge,
-        s.subject::text,s.id::text,g.id::text,s.auth_time,s.expires_at
-    FROM auth_requests r
-    JOIN platform_sessions s ON s.id=r.session_id
-    JOIN subjects u ON u.id=s.subject AND u.security_version=s.security_version
-    JOIN oauth_clients c ON c.id=r.client_id
-    JOIN applications a ON a.id=c.app_id
-    JOIN app_grants g ON g.id=r.grant_id AND g.subject=u.id AND g.app_id=a.id
-    WHERE u.enabled AND c.enabled AND a.enabled AND s.revoked_at IS NULL
-        AND s.expires_at>clock_timestamp() AND r.expires_at>clock_timestamp() AND `
-
-const lockRequest = " FOR UPDATE OF r FOR SHARE OF u,s,g,a,c"
-
 func Callback(ctx context.Context, tx pgx.Tx, id, browser string) (Authorization, error) {
-	return readAuthorization(tx.QueryRow(ctx, liveRequest+
-		"r.id=$1 AND r.browser_hash=$2 AND r.code_hash IS NULL"+lockRequest, id, digest(browser)))
+	return lockAuthorization(ctx, tx, "r.id=$1 AND r.browser_hash=$2 AND r.code_hash IS NULL", id, digest(browser))
 }
 
 func Exchange(ctx context.Context, tx pgx.Tx, code string) (Authorization, error) {
-	return readAuthorization(tx.QueryRow(ctx, liveRequest+"r.code_hash=$1"+lockRequest, digest(code)))
+	return lockAuthorization(ctx, tx, "r.code_hash=$1", digest(code))
 }
 
-func readAuthorization(row pgx.Row) (Authorization, error) {
+// Lock parent rows before the request. Removing a grant or cleaning up a
+// session locks that parent and then cascades to its requests. Reversing the
+// order here can deadlock the revocation. The selector is a SQL constant.
+func lockAuthorization(ctx context.Context, tx pgx.Tx, selector string, args ...any) (Authorization, error) {
 	var a Authorization
-	err := row.Scan(&a.ID, &a.ClientID, &a.RedirectURI, &a.State, &a.Nonce, &a.Challenge,
-		&a.Subject, &a.SessionID, &a.GrantID, &a.AuthTime, &a.SessionExpiry)
+	var codeHash []byte
+	err := tx.QueryRow(ctx, `SELECT r.id,r.client_id,r.code_hash,s.subject::text,s.id::text,g.id::text,s.auth_time,s.expires_at
+		FROM app_grants g
+		JOIN subjects u ON u.id=g.subject
+		JOIN platform_sessions s ON s.subject=u.id AND u.security_version=s.security_version
+		JOIN applications a ON a.id=g.app_id
+		JOIN oauth_clients c ON c.app_id=a.id
+		JOIN auth_requests r ON r.grant_id=g.id AND r.session_id=s.id AND r.client_id=c.id
+		WHERE u.enabled AND c.enabled AND a.enabled AND s.revoked_at IS NULL
+		AND s.expires_at>clock_timestamp() AND r.expires_at>clock_timestamp() AND `+selector+`
+		FOR SHARE OF g,u,s,a,c`, args...).Scan(&a.ID, &a.ClientID, &codeHash, &a.Subject, &a.SessionID, &a.GrantID, &a.AuthTime, &a.SessionExpiry)
+	if err != nil {
+		return Authorization{}, err
+	}
+
+	// Re-read after waiting. A competing callback may have issued a code, or
+	// an exchange may have consumed the row. Only the former changes code_hash.
+	err = tx.QueryRow(ctx, `SELECT redirect_uri,state,nonce,challenge FROM auth_requests
+		WHERE id=$1 AND client_id=$2 AND session_id=$3 AND grant_id=$4
+		AND code_hash IS NOT DISTINCT FROM $5 AND expires_at>clock_timestamp()
+		FOR UPDATE`, a.ID, a.ClientID, a.SessionID, a.GrantID, codeHash).Scan(&a.RedirectURI, &a.State, &a.Nonce, &a.Challenge)
 	return a, err
 }
 
 func SaveCode(ctx context.Context, tx pgx.Tx, id, code string) error {
-	tag, err := tx.Exec(ctx, `UPDATE auth_requests SET code_hash=$2,
-        expires_at=least(expires_at,clock_timestamp()+interval '60 seconds')
-        WHERE id=$1 AND session_id IS NOT NULL AND code_hash IS NULL AND expires_at>clock_timestamp()`, id, digest(code))
+	tag, err := tx.Exec(ctx, `UPDATE auth_requests r SET code_hash=$2,
+		expires_at=least(r.expires_at,s.expires_at,clock_timestamp()+interval '60 seconds')
+		FROM platform_sessions s
+		WHERE r.id=$1 AND r.code_hash IS NULL AND r.expires_at>clock_timestamp()
+		AND s.id=r.session_id AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()`, id, digest(code))
 	if err != nil {
 		return err
 	}

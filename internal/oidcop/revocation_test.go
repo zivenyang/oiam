@@ -136,3 +136,31 @@ func TestCleanupDoesNotChangeValidity(t *testing.T) {
 		t.Fatal("expired state retained or audit lost")
 	}
 }
+
+func TestLoginReferenceAfterCleanup(t *testing.T) {
+	for _, revoked := range []bool{false, true} {
+		name := "expired"
+		if revoked {
+			name = "revoked"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			original := f.exchange(t, f.authorize(t))
+			if revoked {
+				f.logout(t, f.server.URL, http.StatusNoContent)
+			}
+			// The source continues to report the same reference as valid
+			// beyond its recorded deadline. Cleanup must not permit reuse.
+			_, err := f.store.Pool.Exec(f.ctx, "UPDATE platform_sessions SET expires_at=now()")
+			check(t, err)
+			f.denied(t)
+			check(t, f.store.Cleanup(f.ctx))
+			f.restart(t)
+			f.denied(t)
+			f.userInfo(t, original, http.StatusUnauthorized)
+			f.source.SessionRef = rand.Text()
+			f.start(t, f.source)
+			f.userInfo(t, f.exchange(t, f.authorize(t)), http.StatusOK)
+		})
+	}
+}

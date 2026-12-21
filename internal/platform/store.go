@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -94,13 +95,21 @@ func (s Store) RemoveGrant(ctx context.Context, app, subject string) error {
 	if !validUUID(subject) {
 		return ErrDenied
 	}
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	remove := func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, "DELETE FROM app_grants WHERE subject=$1 AND app_id=$2", subject, app)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
 		return auditGrant(ctx, tx, "access.removed", subject, app)
-	})
+	}
+	// A cascading delete can contend with other maintenance. Retry the
+	// complete operation once only if PostgreSQL explicitly aborted it.
+	err := pgx.BeginFunc(ctx, s.Pool, remove)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "40P01" && ctx.Err() == nil {
+		return pgx.BeginFunc(ctx, s.Pool, remove)
+	}
+	return err
 }
 
 func auditGrant(ctx context.Context, tx pgx.Tx, kind, subject, app string) error {
@@ -139,8 +148,16 @@ func LoadClient(ctx context.Context, db Queryer, id string) (Client, error) {
 }
 
 func (s Store) Cleanup(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM auth_requests WHERE expires_at <= now();
-        DELETE FROM access_tokens WHERE expires_at <= now();
-        DELETE FROM platform_sessions WHERE expires_at <= now()`)
-	return err
+	// Release locks after each independent sweep. Never hold an expired
+	// request lock while waiting to delete its session. Each step is idempotent.
+	for _, query := range []string{
+		"DELETE FROM platform_sessions WHERE expires_at <= now()",
+		"DELETE FROM auth_requests WHERE expires_at <= now()",
+		"DELETE FROM access_tokens WHERE expires_at <= now()",
+	} {
+		if _, err := s.Pool.Exec(ctx, query); err != nil {
+			return err
+		}
+	}
+	return nil
 }

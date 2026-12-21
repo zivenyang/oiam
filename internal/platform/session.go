@@ -32,25 +32,49 @@ func (s Store) Confirm(ctx context.Context, id, browser, logout string, user log
 		if err != nil {
 			return err
 		}
-		// A verified upstream login maps to just one platform session.
-		// Reuse cannot change subject, extend lifetime or resurrect a logout.
-		err = tx.QueryRow(ctx, `INSERT INTO platform_sessions AS s
-            (subject,security_version,source_hash,logout_hash,auth_time,expires_at)
-            VALUES ($1,$2,$3,$4,$5,$6)
-            ON CONFLICT (source_hash) DO UPDATE SET
-                expires_at=least(s.expires_at,excluded.expires_at)
-            WHERE s.subject=excluded.subject AND s.security_version=excluded.security_version
-                AND s.logout_hash=excluded.logout_hash AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
-            RETURNING id::text`, user.Subject, user.SecurityVersion, digest(user.SessionRef), digest(logout),
-			user.AuthTime, user.ExpiresAt).Scan(&sid)
+		sid, err = bindSession(ctx, tx, logout, user)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, "UPDATE auth_requests SET session_id=$2,grant_id=$3 WHERE id=$1", id, sid, grant); err != nil {
+		// Acquiring the session may have blocked past either deadline.
+		tag, err := tx.Exec(ctx, `UPDATE auth_requests r SET session_id=s.id,grant_id=$3
+			FROM platform_sessions s
+			WHERE r.id=$1 AND r.session_id IS NULL AND r.expires_at>clock_timestamp()
+			AND s.id=$2 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()`, id, sid, grant)
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrDenied
 		}
 		return audit(ctx, tx, "login.confirmed", user.Subject, client, sid)
 	})
+}
+
+// Only the transaction that first records a reference may create a session.
+// A concurrent confirmer waits for that transaction, then sees its session at
+// READ COMMITTED. Cleanup never makes an expired reference available again.
+func bindSession(ctx context.Context, tx pgx.Tx, logout string, user login.Identity) (string, error) {
+	source := digest(user.SessionRef)
+	tag, err := tx.Exec(ctx, `INSERT INTO login_references(source_hash) VALUES ($1)
+		ON CONFLICT DO NOTHING`, source)
+	if err != nil {
+		return "", err
+	}
+
+	var sid string
+	if tag.RowsAffected() == 1 {
+		err = tx.QueryRow(ctx, `INSERT INTO platform_sessions
+			(subject,security_version,source_hash,logout_hash,auth_time,expires_at)
+			VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::text`,
+			user.Subject, user.SecurityVersion, source, digest(logout), user.AuthTime, user.ExpiresAt).Scan(&sid)
+	} else {
+		err = tx.QueryRow(ctx, `UPDATE platform_sessions SET expires_at=least(expires_at,$1)
+			WHERE source_hash=$2 AND subject=$3 AND security_version=$4 AND logout_hash=$5
+			AND revoked_at IS NULL AND expires_at>clock_timestamp()
+			RETURNING id::text`, user.ExpiresAt, source, user.Subject, user.SecurityVersion, digest(logout)).Scan(&sid)
+	}
+	return sid, err
 }
 
 func (s Store) SetEnabled(ctx context.Context, subject string, enabled bool) error {
