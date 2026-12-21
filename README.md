@@ -32,7 +32,7 @@ curl --cacert .local/dev-cert.pem "$base/keys"
 | `GET /livez` | 204 | 204 |
 | `GET /readyz` | 204 | 503 |
 
-按 Ctrl+C 停止服务，`make db-down` 停库并保留卷。将 `.local/pg-password` 和 `.local/master-key` 与对应开发卷一起保留，限制其访问权限。首次初始化前可用 `OIAM_LISTEN_ADDR=127.0.0.1:18091 OIAM_DEV_PG_PORT=15440 make dev` 选择其他端口。开发 issuer 取自 HTTPS 监听地址，之后在同一数据库上必须保持一致，管理命令也使用相同变量。
+按 Ctrl+C 停止服务，`make db-down` 停库并保留卷。将 `.local/pg-password` 和 `.local/master-key` 与对应开发卷一起保留，限制其访问权限。首次初始化前可用 `OIAM_LISTEN_ADDR=127.0.0.1:18091 OIAM_DEV_PG_PORT=15440 make dev` 选择其他端口。开发 issuer 取自 HTTPS 监听地址。服务先占用端口再初始化数据库，端口冲突时不会写入 issuer。开发库首次初始化成功后必须沿用原地址，管理命令也使用相同变量。只有启动服务时才会生成或续期本地 TLS 证书。
 
 ## 管理与配置
 
@@ -46,7 +46,7 @@ OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sa
 
 | `oiam-admin` 参数 | 操作 |
 | --- | --- |
-| `migrate` | 应用内嵌迁移，校验 issuer 和密钥。所有管理命令都会先执行此步骤 |
+| `migrate` | 旧库先核对 issuer，再应用内嵌迁移并校验密钥。所有管理命令都会先执行此步骤 |
 | `register APP CLIENT CALLBACK` | 登记静态机密客户端，允许重复登记或增加精确 HTTPS 回调。回调不带查询、片段或通配符，不覆盖原密钥 |
 | `grant APP UUID`、`remove-grant APP UUID` | 授予或撤去应用访问权。重新授权不会恢复先前的码和访问令牌 |
 | `disable UUID`、`enable UUID` | 停用或重新启用主体，改变安全版本。停用撤销全部关联会话 |
@@ -67,6 +67,13 @@ OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sa
 | `OIAM_DEV_PG_PORT` | 只供本地 Compose 使用，默认回环端口 15439 |
 | `OIAM_TEST_DATABASE_URL` | 仅供直接执行 Go 集成测试时指向专用回环库 `oiam_test`，`make integration` 自动配置 |
 
+### 从迁移 003 升级
+
+先停止旧进程，保留数据库和配套主密钥的备份，再用同一 issuer 启动新版或执行 `oiam-admin migrate`。旧程序会拒绝未知迁移，回退须使用匹配迁移版本的程序与数据，并先核对撤销状态。
+
+- 004 将现存会话的来源引用摘要写入独立表。清理会话后仍保留摘要，防止重复使用同一次登录。升级前已经清理的引用无法从旧库还原。
+- 005 将已绑定 issuer 的旧库视为已初始化。若当前签名密钥缺失，服务和管理命令均会停止，需核对并恢复原密钥数据。只有新安装可以创建第一把密钥。
+
 签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
 
 ## 协议范围与检查
@@ -74,12 +81,14 @@ OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sa
 | 方法和路径 | 能力 |
 | --- | --- |
 | `GET /.well-known/openid-configuration`、`GET /keys` | 固定 issuer、受限发现元数据和 RS256 公钥 |
-| `GET /authorize` | 登记客户端，精确回调，仅 `openid`、`code`、query、PKCE S256，必填 `state` 与 `nonce` |
+| `GET` 或 `POST /authorize` | 登记客户端，精确回调，仅 `openid`、`code`、query、PKCE S256，必填 `state` 与 `nonce` |
 | `GET /login`、`GET /authorize/callback` | 登录来源确认与浏览器绑定的授权恢复 |
 | `POST /oauth/token` | `client_secret_basic`、表单、原回调及 verifier，签发 ID Token 与不透明访问令牌 |
 | `GET` 或 `POST /userinfo` | 仅接受 Authorization Bearer，返回 `sub` 与 `platform_sid` |
 | `POST /revoke` | 机密客户端以 Basic 认证撤销自己的访问令牌 |
 | `POST /logout` | oiam 本域退出，要求同源 Origin 与退出 Cookie，返回 204。未实现 RP-Initiated Logout |
+
+授权、换码和撤销的 POST 请求仅接受 `application/x-www-form-urlencoded`，参数只从表单读取，拒绝重复参数和查询串。换码缺少 `grant_type` 或值为空时返回 `invalid_request`，不支持的类型返回 `unsupported_grant_type`。
 
 不提供动态注册、隐式、密码、设备、刷新、令牌内省或后台委托。OIDC ID Token 仅用于登录验证，禁止当作 API 或 MCP 令牌。尚未执行 OpenID Foundation 一致性认证。
 
