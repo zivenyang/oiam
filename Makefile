@@ -1,20 +1,25 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test check cross db-up db-down dev
+.PHONY: help build test integration check cross db-up db-down dev admin
 
 help:
-	@echo "make dev       Start local PostgreSQL and run oiamd in the foreground"
-	@echo "make db-down   Stop local PostgreSQL, keeping data"
-	@echo "make check     Check formatting, dependencies, vet, race tests and build"
-	@echo "make cross     Build Linux amd64 and arm64 binaries"
+	@echo "make dev           Start local PostgreSQL and run oiamd over HTTPS"
+	@echo "make admin ARGS=…  Run oiam-admin against the local development database"
+	@echo "make db-down       Stop local PostgreSQL, keeping data"
+	@echo "make check         Check formatting, dependencies, vet, race tests and build"
+	@echo "make integration   Run race tests against a disposable PostgreSQL container"
+	@echo "make cross         Build Linux amd64 and arm64 binaries"
 
 build:
-	CGO_ENABLED=0 go build -mod=readonly -trimpath -o bin/oiamd ./cmd/oiamd
+	CGO_ENABLED=0 go build -mod=readonly -trimpath -o bin/ ./cmd/oiamd ./cmd/oiam-admin
 
 test:
 	go test -mod=readonly -race ./...
 
+integration:
+	@./scripts/integration.sh
+
 check:
-	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; exit 1; }
+	@test -z "$$(gofmt -l cmd internal migrations)" || { gofmt -l cmd internal migrations; exit 1; }
 	go mod tidy -diff
 	go mod verify
 	go vet -mod=readonly ./...
@@ -24,7 +29,9 @@ check:
 cross:
 	@set -e; for arch in amd64 arm64; do \
 		echo "Building linux/$$arch"; \
-		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -mod=readonly -trimpath -o bin/oiamd-linux-$$arch ./cmd/oiamd; \
+		for name in oiamd oiam-admin; do \
+			CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -mod=readonly -trimpath -o bin/$$name-linux-$$arch ./cmd/$$name; \
+		done; \
 	done
 
 .local/pg-password:
@@ -37,5 +44,7 @@ db-down:
 	docker compose down
 
 dev: build db-up
-	@export OIAM_DATABASE_URL="postgres://oiam:$$(cat .local/pg-password)@127.0.0.1:$${OIAM_DEV_PG_PORT:-15439}/oiam?sslmode=disable"; \
-	exec ./bin/oiamd
+	@./scripts/dev.sh ./bin/oiamd
+
+admin: build db-up
+	@./scripts/dev.sh ./bin/oiam-admin $(ARGS)
