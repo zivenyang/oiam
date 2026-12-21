@@ -50,12 +50,97 @@ func TestDiscoveryAndRoutes(t *testing.T) {
 			t.Errorf("%s unexpectedly mounted (HTTP %d)", path, resp.StatusCode)
 		}
 	}
-	for _, grant := range []string{"password", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"} {
-		req, err := http.NewRequest("POST", f.auth.Endpoint.TokenURL, strings.NewReader(url.Values{"grant_type": {grant}}.Encode()))
-		check(t, err)
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.SetBasicAuth(clientID, f.auth.ClientSecret)
-		status(t, f.server.Client(), req, http.StatusBadRequest)
+}
+
+func expectBadRequest(t *testing.T, resp *http.Response, want string) {
+	t.Helper()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || resp.Header.Get("Location") != "" {
+		t.Fatalf("expected HTTP 400 without a redirect, received HTTP %d", resp.StatusCode)
+	}
+	var problem struct{ Error string }
+	check(t, json.NewDecoder(resp.Body).Decode(&problem))
+	if problem.Error != want {
+		t.Fatalf("expected OAuth error %s", want)
+	}
+}
+
+func TestTokenGrantType(t *testing.T) {
+	f := setup(t)
+	for _, tc := range []struct{ name, body, want string }{
+		{"missing", "", "invalid_request"},
+		{"empty", "grant_type=", "invalid_request"},
+		{"duplicate", "grant_type=authorization_code&grant_type=password", "invalid_request"},
+		{"password", "grant_type=password", "unsupported_grant_type"},
+		{"client_credentials", "grant_type=client_credentials", "unsupported_grant_type"},
+		{"refresh_token", "grant_type=refresh_token", "unsupported_grant_type"},
+		{"device_code", "grant_type=urn:ietf:params:oauth:grant-type:device_code", "unsupported_grant_type"},
+		{"unknown", "grant_type=unknown", "unsupported_grant_type"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest("POST", f.auth.Endpoint.TokenURL, strings.NewReader(tc.body))
+			check(t, err)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.SetBasicAuth(clientID, f.auth.ClientSecret)
+			resp, err := f.server.Client().Do(req)
+			check(t, err)
+			expectBadRequest(t, resp, tc.want)
+		})
+	}
+}
+
+func TestAuthorizePostInterop(t *testing.T) {
+	f := setup(t)
+	a := flow{state: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier()}
+	start, err := url.Parse(f.auth.AuthCodeURL(a.state, oidc.Nonce(a.nonce), oauth2.S256ChallengeOption(a.verifier)))
+	check(t, err)
+	resp, err := f.browser.PostForm(f.auth.Endpoint.AuthURL, start.Query())
+	check(t, err)
+	resp.Body.Close()
+	next, err := resp.Location()
+	check(t, err)
+	if resp.StatusCode != http.StatusFound || next.Path != "/login" || next.Query().Get("id") == "" {
+		t.Fatal("expected a 302 redirect to the login transaction")
+	}
+	// A browser follows the 302 with a GET, without replaying the form.
+	a.loginURL = next.String()
+	a = f.finish(t, a)
+	wrong := a
+	wrong.verifier = oauth2.GenerateVerifier()
+	f.rejectExchange(t, f.auth, wrong)
+	f.verify(t, f.exchange(t, a), a.nonce)
+}
+
+func TestAuthorizePostForm(t *testing.T) {
+	f := setup(t)
+	start, err := url.Parse(f.auth.AuthCodeURL(rand.Text(), oidc.Nonce(rand.Text()), oauth2.S256ChallengeOption(oauth2.GenerateVerifier())))
+	check(t, err)
+	const form = "application/x-www-form-urlencoded"
+	for _, tc := range []struct {
+		name        string
+		types       []string
+		query, body string
+	}{
+		{"missing type", nil, "", start.RawQuery},
+		{"JSON", []string{"application/json"}, "", start.RawQuery},
+		{"multipart", []string{"multipart/form-data"}, "", start.RawQuery},
+		{"ambiguous type", []string{form, "application/json"}, "", start.RawQuery},
+		{"query only", []string{form}, "?" + start.RawQuery, ""},
+		{"mixed", []string{form}, "?response_mode=query", start.RawQuery},
+		{"duplicate", []string{form}, "", start.RawQuery + "&state=extra"},
+		{"malformed", []string{form}, "", start.RawQuery + "&response_mode=%"},
+		{"unexpected", []string{form}, "", start.RawQuery + "&prompt=login"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest("POST", f.auth.Endpoint.AuthURL+tc.query, strings.NewReader(tc.body))
+			check(t, err)
+			for _, media := range tc.types {
+				req.Header.Add("Content-Type", media)
+			}
+			resp, err := f.browser.Do(req)
+			check(t, err)
+			expectBadRequest(t, resp, "invalid_request")
+		})
 	}
 }
 
@@ -73,23 +158,34 @@ func TestAuthorizeRequirements(t *testing.T) {
 	} {
 		q := u.Query()
 		q.Set(change.field, change.value)
-		target := f.auth.Endpoint.AuthURL + "?" + q.Encode()
-		resp, err := f.browser.Get(target)
-		check(t, err)
-		resp.Body.Close()
-		// The OP may only redirect errors to the verified RP callback.
-		if resp.StatusCode == http.StatusFound {
-			dest, err := resp.Location()
-			check(t, err)
-			values := dest.Query()
-			dest.RawQuery = ""
-			if dest.String() == callback && values.Get("error") != "" && values.Get("code") == "" &&
-				change.field != "redirect_uri" && change.field != "client_id" {
-				continue
-			}
-		}
-		if resp.StatusCode < 400 || resp.StatusCode >= 500 {
-			t.Errorf("invalid %s returned HTTP %d", change.field, resp.StatusCode)
+		for _, method := range []string{"GET", "POST"} {
+			t.Run(method+"/"+change.field, func(t *testing.T) {
+				var resp *http.Response
+				var err error
+				if method == "GET" {
+					resp, err = f.browser.Get(f.auth.Endpoint.AuthURL + "?" + q.Encode())
+				} else {
+					resp, err = f.browser.PostForm(f.auth.Endpoint.AuthURL, q)
+				}
+				check(t, err)
+				if change.field == "redirect_uri" || change.field == "client_id" {
+					expectBadRequest(t, resp, "invalid_request")
+					return
+				}
+				resp.Body.Close()
+				dest, err := resp.Location()
+				check(t, err)
+				values := dest.Query()
+				dest.RawQuery = ""
+				want := "invalid_request"
+				if change.field == "scope" {
+					want = "invalid_scope"
+				}
+				if resp.StatusCode != http.StatusFound || dest.String() != callback || values.Get("error") != want ||
+					values.Get("state") != q.Get("state") || values.Has("code") {
+					t.Fatalf("expected %s at the registered callback with matching state", want)
+				}
+			})
 		}
 	}
 }

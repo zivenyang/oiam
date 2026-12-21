@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -65,6 +66,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Ring, issuer str
 	mux.HandleFunc("GET "+oidc.DiscoveryEndpoint, s.discover)
 	mux.HandleFunc("GET "+provider.KeysEndpoint().Relative(), func(w http.ResponseWriter, r *http.Request) { op.Keys(w, r, s.storage) })
 	mux.HandleFunc("GET "+provider.AuthorizationEndpoint().Relative(), s.authorize)
+	mux.HandleFunc("POST "+provider.AuthorizationEndpoint().Relative(), s.authorize)
 	mux.HandleFunc("GET /login", s.login)
 	mux.HandleFunc("GET /authorize/callback", s.callback)
 	mux.HandleFunc("POST "+provider.TokenEndpoint().Relative(), s.token)
@@ -152,11 +154,24 @@ func allowed(values url.Values, names ...string) bool {
 	return true
 }
 
+// ParseForm merges query and body parameters. Require a single source for POST.
+func isFormPost(r *http.Request) bool {
+	if r.URL.RawQuery != "" || len(r.Header.Values("Content-Type")) != 1 {
+		return false
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return err == nil && media == "application/x-www-form-urlencoded"
+}
+
 func cookie(name, value string, age int) *http.Cookie {
 	return &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: age}
 }
 
 func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && !isFormPost(r) {
+		fail(w, 400, "invalid_request")
+		return
+	}
 	ctx := r.Context()
 	in, err := op.ParseAuthorizeRequest(r, s.provider.Decoder())
 	if err != nil || !allowed(r.Form, "client_id", "redirect_uri", "scope", "response_type", "response_mode", "state", "nonce", "code_challenge", "code_challenge_method") {

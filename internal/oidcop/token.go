@@ -2,7 +2,6 @@ package oidcop
 
 import (
 	"errors"
-	"mime"
 	"net/http"
 	"regexp"
 	"strings"
@@ -15,8 +14,7 @@ import (
 var verifierFormat = regexp.MustCompile(`^[a-zA-Z0-9._~-]{43,128}$`)
 
 func clientForm(w http.ResponseWriter, r *http.Request, fields ...string) bool {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/x-www-form-urlencoded" || r.URL.RawQuery != "" || r.ParseForm() != nil || !allowed(r.PostForm, fields...) {
+	if !isFormPost(r) || r.ParseForm() != nil || !allowed(r.PostForm, fields...) {
 		fail(w, 400, "invalid_request")
 		return false
 	}
@@ -31,7 +29,12 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	if !clientForm(w, r, "grant_type", "code", "redirect_uri", "code_verifier") {
 		return
 	}
-	if r.Form.Get("grant_type") != string(oidc.GrantTypeCode) {
+	grant := r.PostForm.Get("grant_type")
+	if grant == "" {
+		fail(w, 400, "invalid_request")
+		return
+	}
+	if grant != string(oidc.GrantTypeCode) {
 		fail(w, 400, "unsupported_grant_type")
 		return
 	}
