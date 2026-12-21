@@ -10,28 +10,58 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zivenyang/oiam/internal/config"
 	"github.com/zivenyang/oiam/migrations"
 )
 
 var (
 	errHistory = errors.New("database migration history differs from this build")
 	errSchema  = errors.New("cannot initialize database schema")
+	errIssuer  = errors.New("database issuer mismatch or unavailable")
 )
 
-// Migrate serializes concurrent startups and applies all pending migrations
-// atomically. READ COMMITTED lets a waiter see the previous migrator's commit.
-func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+// Migrate verifies an existing installation before applying any SQL
+// migrations, or binds a new installation in the same transaction.
+func Migrate(ctx context.Context, pool *pgxpool.Pool, issuer string) error {
+	if !config.ValidIssuer(issuer) {
+		return errIssuer
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	// READ COMMITTED lets a waiter see the previous migrator's commit.
 	opts := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
 	err := pgx.BeginTxFunc(ctx, pool, opts, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('oiam.migrations'), hashtext(current_schema()))`)
 		if err != nil {
 			return errSchema
 		}
-		return migrate(ctx, tx)
+		var fresh bool
+		// Missing metadata on an existing installation must never allow
+		// another issuer to claim it, even if the issuer row was deleted.
+		err = tx.QueryRow(ctx, `SELECT to_regclass('schema_migrations') IS NULL
+				AND to_regclass('issuer_config') IS NULL`).Scan(&fresh)
+		if err != nil {
+			return errSchema
+		}
+		if !fresh {
+			var stored string
+			err := tx.QueryRow(ctx, `SELECT issuer FROM issuer_config
+					WHERE singleton AND EXISTS (SELECT FROM schema_migrations) FOR SHARE`).Scan(&stored)
+			if err != nil || stored != issuer {
+				return errIssuer
+			}
+		}
+		if err := migrate(ctx, tx); err != nil {
+			return err
+		}
+		if fresh {
+			if _, err := tx.Exec(ctx, "INSERT INTO issuer_config(issuer) VALUES ($1)", issuer); err != nil {
+				return errIssuer
+			}
+		}
+		return nil
 	})
-	if err != nil && !errors.Is(err, errHistory) && !errors.Is(err, errSchema) {
+	if err != nil && !errors.Is(err, errHistory) && !errors.Is(err, errSchema) && !errors.Is(err, errIssuer) {
 		// Do not propagate connection or transaction diagnostics.
 		return errSchema
 	}

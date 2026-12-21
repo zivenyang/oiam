@@ -55,13 +55,10 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
-	if err := db.Migrate(ctx, pool); err != nil {
+	if err := db.Migrate(ctx, pool, cfg.Issuer); err != nil {
 		return err
 	}
 	store := platform.Store{Pool: pool}
-	if err := store.BindIssuer(ctx, cfg.Issuer); err != nil {
-		return err
-	}
 	keys := keyring.New(pool, cfg.WrapKey)
 	if err := keys.Ensure(ctx); err != nil {
 		return errors.New("OIDC signing key initialization failed")

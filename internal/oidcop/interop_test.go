@@ -17,6 +17,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zivenyang/oiam/internal/db"
 	"github.com/zivenyang/oiam/internal/dbtest"
 	"github.com/zivenyang/oiam/internal/keyring"
 	"github.com/zivenyang/oiam/internal/login"
@@ -58,7 +59,7 @@ type fixture struct {
 func setup(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{}
-	f.store.Pool = dbtest.Open(t)
+	f.store.Pool = dbtest.Empty(t)
 	rand.Read(f.wrap[:])
 	rand.Read(f.opKey[:])
 	f.source = testSource{login.Identity{
@@ -80,6 +81,7 @@ func setup(t *testing.T) *fixture {
 	check(t, err)
 	f.browser = &http.Client{Transport: client.Transport, Timeout: client.Timeout, CheckRedirect: client.CheckRedirect, Jar: jar}
 	f.ctx = oidc.ClientContext(t.Context(), client)
+	check(t, db.Migrate(f.ctx, f.store.Pool, f.server.URL))
 
 	secret := rand.Text() + rand.Text()
 	check(t, f.store.Register(f.ctx, app, clientID, callback, secret))

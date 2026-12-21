@@ -44,6 +44,12 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		return errors.New("cannot listen on OIAM_LISTEN_ADDR")
+	}
+	defer listener.Close()
+
 	startup, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	pool, err := db.Open(startup, cfg.DatabaseURL)
@@ -51,13 +57,10 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	if err := db.Migrate(startup, pool); err != nil {
+	if err := db.Migrate(startup, pool, cfg.Issuer); err != nil {
 		return err
 	}
 	store := platform.Store{Pool: pool}
-	if err := store.BindIssuer(startup, cfg.Issuer); err != nil {
-		return err
-	}
 	keys := keyring.New(pool, cfg.WrapKey)
 	if err := keys.Ensure(startup); err != nil {
 		return errors.New("OIDC signing key initialization failed")
@@ -69,11 +72,6 @@ func run(ctx context.Context) error {
 	}
 	cancel()
 
-	listener, err := net.Listen("tcp", cfg.ListenAddr)
-	if err != nil {
-		return errors.New("cannot listen on OIAM_LISTEN_ADDR")
-	}
-	defer listener.Close()
 	mux := http.NewServeMux()
 	checks := health.Handler(pool.Ping)
 	mux.Handle("/livez", checks)

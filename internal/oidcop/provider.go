@@ -44,7 +44,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Ring, issuer str
 		return nil, errors.New("invalid provider configuration")
 	}
 	s := &server{issuer: issuer, storage: storage{store: platform.Store{Pool: pool}, keys: keys}, source: source}
-	if err := s.storage.store.BindIssuer(ctx, issuer); err != nil {
+	if err := s.storage.store.CheckIssuer(ctx, issuer); err != nil {
 		return nil, err
 	}
 	var err error

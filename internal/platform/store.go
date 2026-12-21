@@ -34,11 +34,11 @@ func digest(value string) []byte {
 	return h[:]
 }
 
-func (s Store) BindIssuer(ctx context.Context, issuer string) error {
-	tag, err := s.Pool.Exec(ctx, `INSERT INTO issuer_config(issuer) VALUES ($1)
-        ON CONFLICT (singleton) DO UPDATE SET issuer = excluded.issuer
-        WHERE issuer_config.issuer = excluded.issuer`, issuer)
-	if err != nil || tag.RowsAffected() != 1 {
+// CheckIssuer never creates a binding. Only startup migrations may claim a fresh database.
+func (s Store) CheckIssuer(ctx context.Context, issuer string) error {
+	var stored string
+	err := s.Pool.QueryRow(ctx, "SELECT issuer FROM issuer_config WHERE singleton").Scan(&stored)
+	if err != nil || stored != issuer {
 		return errors.New("database issuer mismatch or unavailable")
 	}
 	return nil

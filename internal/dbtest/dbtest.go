@@ -15,11 +15,13 @@ import (
 	"github.com/zivenyang/oiam/internal/db"
 )
 
+const Issuer = "https://issuer.example.test"
+
 // Open returns a fully migrated database, scoped to this test.
 func Open(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := Empty(t)
-	if err := db.Migrate(t.Context(), pool); err != nil {
+	if err := db.Migrate(t.Context(), pool, Issuer); err != nil {
 		t.Fatal(err)
 	}
 	return pool

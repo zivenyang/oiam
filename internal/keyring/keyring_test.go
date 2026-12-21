@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/x509"
+	"errors"
 	"sync"
 	"testing"
 
@@ -30,6 +31,11 @@ func TestPersistentKeys(t *testing.T) {
 	first, key, err := ring.Signing(ctx)
 	if err != nil || first == "" {
 		t.Fatal("missing initial key")
+	}
+	var created int
+	err = db.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE kind = 'oidc.key.created'").Scan(&created)
+	if err != nil || created != 1 {
+		t.Fatal("concurrent initialization must record exactly one creation")
 	}
 	restarted := New(db, wrap)
 	if err := restarted.Ensure(ctx); err != nil {
@@ -93,12 +99,91 @@ func TestPersistentKeys(t *testing.T) {
 	}
 }
 
+func TestMissingCurrentKey(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup string
+	}{
+		{"initialization marker only", `DELETE FROM signing_keys; DELETE FROM audit_events`},
+		{"creation audit only", `DELETE FROM signing_keys; UPDATE issuer_config SET oidc_initialized=false`},
+		{"audit without key id", `DELETE FROM signing_keys;
+			UPDATE audit_events SET key_id = NULL`},
+		{"retired key only", `DELETE FROM audit_events; UPDATE issuer_config SET oidc_initialized=false;
+			UPDATE signing_keys SET private_box = NULL, verify_until = now() + interval '10 minutes'`},
+		{"expired key only", `DELETE FROM audit_events; UPDATE issuer_config SET oidc_initialized=false;
+			UPDATE signing_keys SET private_box = NULL, verify_until = now()`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := dbtest.Open(t)
+			ctx := t.Context()
+			var wrap [32]byte
+			rand.Read(wrap[:])
+			ring := New(db, wrap)
+			if err := ring.Ensure(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(ctx, tc.setup); err != nil {
+				t.Fatal(err)
+			}
+			if keys, err := ring.Public(ctx); !errors.Is(err, errKey) || keys != nil {
+				t.Fatal("published a key set without a current key")
+			}
+			if err := ring.Cleanup(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if !errors.Is(ring.Ensure(ctx), errKey) || ring.Rotate(ctx) == nil {
+				t.Fatal("missing current key silently replaced")
+			}
+		})
+	}
+}
+
+func TestMissingCurrentKeyAfterCleanup(t *testing.T) {
+	db := dbtest.Open(t)
+	ctx := t.Context()
+	var wrap [32]byte
+	rand.Read(wrap[:])
+	ring := New(db, wrap)
+	if err := ring.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The creation event may have been archived before the first rotation.
+	if _, err := db.Exec(ctx, "DELETE FROM audit_events"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ring.Ensure(ctx); err != nil {
+		t.Fatal("existing key requires a creation audit")
+	}
+	if err := ring.Rotate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM signing_keys WHERE verify_until IS NULL;
+		UPDATE signing_keys SET verify_until = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ring.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(ring.Ensure(ctx), errKey) {
+		t.Fatal("ignored rotation audit after cleanup")
+	}
+	var remaining int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM signing_keys").Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatal("unexpected keys after cleanup and attempted initialization")
+	}
+}
+
 func TestKeyIntegrity(t *testing.T) {
 	db := dbtest.Open(t)
 	ctx := t.Context()
 	var wrap [32]byte
 	if New(db, wrap).Ensure(ctx) == nil {
 		t.Fatal("zero wrapping key accepted")
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO signing_keys (kid, purpose, public_der, private_box)
+		VALUES ('unrelated', 'delegation', 'other', 'unreadable');
+		INSERT INTO audit_events (kind, key_id) VALUES ('delegation.key.created', 'unrelated')`); err != nil {
+		t.Fatal("could not add independent key")
 	}
 	rand.Read(wrap[:])
 	ring := New(db, wrap)
@@ -110,13 +195,9 @@ func TestKeyIntegrity(t *testing.T) {
 		t.Fatal("missing signing key")
 	}
 	var box []byte
-	err = db.QueryRow(ctx, "SELECT private_box FROM signing_keys").Scan(&box)
+	err = db.QueryRow(ctx, "SELECT private_box FROM signing_keys WHERE purpose = 'oidc'").Scan(&box)
 	if err != nil || bytes.Contains(box, x509.MarshalPKCS1PrivateKey(key)) {
 		t.Fatal("private key must be wrapped")
-	}
-	if _, err := db.Exec(ctx, `INSERT INTO signing_keys (kid, purpose, public_der, private_box)
-		VALUES ('unrelated', 'delegation', 'other', 'unreadable')`); err != nil {
-		t.Fatal("could not add independent key")
 	}
 	if keys, err := ring.Public(ctx); err != nil || len(keys) != 1 {
 		t.Fatal("another purpose interfered with OIDC public keys")

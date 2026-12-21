@@ -17,7 +17,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const purpose = "oidc"
+const (
+	purpose    = "oidc"
+	keyCreated = "oidc.key.created"
+	keyRotated = "oidc.key.rotated"
+)
 
 var errKey = errors.New("OIDC signing key unavailable")
 
@@ -30,8 +34,8 @@ func New(pool *pgxpool.Pool, wrap [32]byte) *Ring {
 	return &Ring{pool: pool, wrap: wrap}
 }
 
-// Ensure initializes an empty database or verifies the existing key. An
-// unreadable key must never be mistaken for an uninitialized installation.
+// Ensure verifies the current key. Only a fresh installation can create the
+// first key. Other key purposes are independent.
 func (r *Ring) Ensure(ctx context.Context) error {
 	return r.install(ctx, false)
 }
@@ -48,11 +52,25 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 			return err
 		}
 		_, _, err := r.current(ctx, tx)
-		switch {
-		case err == nil && !rotate:
+		if err != nil {
+			if rotate || !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			// A partial restore can leave only retired keys, or just the
+			// audit trail once expired verification keys have been removed.
+			tag, err := tx.Exec(ctx, `UPDATE issuer_config SET oidc_initialized=true
+				WHERE singleton AND NOT oidc_initialized
+				AND NOT EXISTS (SELECT FROM signing_keys WHERE purpose=$1)
+				AND NOT EXISTS (SELECT FROM audit_events WHERE kind IN ($2,$3))`,
+				purpose, keyCreated, keyRotated)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return errKey
+			}
+		} else if !rotate {
 			return nil
-		case err != nil && (!errors.Is(err, pgx.ErrNoRows) || rotate):
-			return err
 		}
 
 		key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -69,7 +87,7 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 		box := aead.Seal(nil, nil, der, associatedData(kid))
 		clear(der)
 
-		event := "oidc.key.created"
+		event := keyCreated
 		if rotate {
 			// Allow for in-flight issuance and clock skew beyond the five-minute ID token lifetime.
 			_, err = tx.Exec(ctx, `UPDATE signing_keys
@@ -78,7 +96,7 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 			if err != nil {
 				return err
 			}
-			event = "oidc.key.rotated"
+			event = keyRotated
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO signing_keys (kid, purpose, public_der, private_box)
 			VALUES ($1, $2, $3, $4)`, kid, purpose, public, box)
@@ -128,17 +146,19 @@ func (r *Ring) current(ctx context.Context, db querier) (string, *rsa.PrivateKey
 }
 
 func (r *Ring) Public(ctx context.Context) (map[string]*rsa.PublicKey, error) {
-	rows, err := r.pool.Query(ctx, `SELECT kid, public_der FROM signing_keys
+	rows, err := r.pool.Query(ctx, `SELECT kid, public_der, verify_until IS NULL FROM signing_keys
 		WHERE purpose = $1 AND (verify_until IS NULL OR verify_until > statement_timestamp())`, purpose)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	keys := make(map[string]*rsa.PublicKey)
+	var hasCurrent bool
 	for rows.Next() {
 		var kid string
 		var public []byte
-		if err := rows.Scan(&kid, &public); err != nil {
+		var current bool
+		if err := rows.Scan(&kid, &public, &current); err != nil {
 			return nil, err
 		}
 		key, err := x509.ParsePKCS1PublicKey(public)
@@ -146,11 +166,12 @@ func (r *Ring) Public(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 			return nil, errKey
 		}
 		keys[kid] = key
+		hasCurrent = hasCurrent || current
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(keys) == 0 {
+	if !hasCurrent {
 		return nil, errKey
 	}
 	return keys, nil
@@ -158,7 +179,8 @@ func (r *Ring) Public(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 
 func (r *Ring) Cleanup(ctx context.Context) error {
 	_, err := r.pool.Exec(ctx, `DELETE FROM signing_keys
-		WHERE purpose = $1 AND verify_until <= statement_timestamp()`, purpose)
+		WHERE purpose = $1 AND verify_until <= statement_timestamp()
+		AND EXISTS (SELECT FROM issuer_config WHERE oidc_initialized)`, purpose)
 	return err
 }
 

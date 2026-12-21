@@ -321,7 +321,7 @@ func TestSigningFailureRollsBackExchange(t *testing.T) {
 
 func TestClientAndIssuerIsolation(t *testing.T) {
 	f := setup(t)
-	if f.store.BindIssuer(f.ctx, "https://other.example.test") == nil {
+	if f.store.CheckIssuer(f.ctx, "https://other.example.test") == nil {
 		t.Fatal("changed issuer with live data")
 	}
 	check(t, f.store.Register(f.ctx, app, clientID, callback, f.auth.ClientSecret))
