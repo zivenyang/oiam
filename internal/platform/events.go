@@ -56,6 +56,27 @@ func (e Events) Receive(ctx context.Context, in v1.Event) (v1.Receipt, error) {
 			return nil
 		}
 		if in.Type == "login.revoked" {
+			// A logout can overtake subject.changed. It proves a minimum
+			// version, but contains no status. Lock parents before sessions.
+			state, err := lockSubject(ctx, tx, in.Sub)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			// A newly admitted or upgraded subject may still be waiting for
+			// its first snapshot. An older in-flight read must not grant access.
+			if err == nil && (!state.known || in.SubjectVersion > state.version) {
+				if !state.blocked {
+					if _, err := tx.Exec(ctx, "UPDATE subjects SET blocked=true WHERE id=$1", in.Sub); err != nil {
+						return err
+					}
+					if err := audit(ctx, tx, "subject.blocked", in.Sub, "", ""); err != nil {
+						return err
+					}
+				}
+				if err := scheduleReconciliation(ctx, tx, in); err != nil {
+					return err
+				}
+			}
 			return revokeLogin(ctx, tx, in)
 		}
 		if _, err := tx.Exec(ctx, "INSERT INTO subjects(id) VALUES ($1) ON CONFLICT DO NOTHING", in.Sub); err != nil {
@@ -118,10 +139,27 @@ func queueIdentity(ctx context.Context, tx pgx.Tx, event v1.Event) error {
 	return err
 }
 
+// The subject lock serializes new evidence with reconciliation. A complete
+// snapshot can contradict a previous one even at the same version. A logout
+// can only raise the minimum version required from the authority.
+func scheduleReconciliation(ctx context.Context, tx pgx.Tx, in v1.Event) error {
+	tag, err := tx.Exec(ctx, `INSERT INTO identity_jobs(kind,issuer,subject,subject_version,occurred_at)
+		VALUES ('reconcile',(SELECT issuer FROM issuer_config WHERE singleton),$1,$2,$3)
+		ON CONFLICT (subject) WHERE kind='reconcile' DO UPDATE
+		SET subject_version=greatest(identity_jobs.subject_version,EXCLUDED.subject_version),
+			revision=identity_jobs.revision+1
+		WHERE $4 OR identity_jobs.subject_version<EXCLUDED.subject_version`,
+		in.Sub, in.SubjectVersion, time.Now().Unix(), in.Type == "subject.changed")
+	if err == nil && tag.RowsAffected() != 0 {
+		slog.Warn("subject reconciliation scheduled")
+	}
+	return err
+}
+
 type subjectState struct {
-	version                 int64
-	status                  string
-	known, blocked, enabled bool
+	version                         int64
+	status                          string
+	known, blocked, enabled, queued bool
 }
 
 func lockSubject(ctx context.Context, tx pgx.Tx, sub string) (subjectState, error) {
@@ -131,8 +169,8 @@ func lockSubject(ctx context.Context, tx pgx.Tx, sub string) (subjectState, erro
 	if _, err := tx.Exec(ctx, "SELECT id FROM app_grants WHERE subject=$1 ORDER BY id FOR UPDATE", sub); err != nil {
 		return state, err
 	}
-	err := tx.QueryRow(ctx, `SELECT security_version,status,version_known,blocked,enabled
-        FROM subjects WHERE id=$1 FOR UPDATE`, sub).Scan(&state.version, &state.status, &state.known, &state.blocked, &state.enabled)
+	err := tx.QueryRow(ctx, `SELECT security_version,status,version_known,blocked,enabled,snapshot_queued
+        FROM subjects WHERE id=$1 FOR UPDATE`, sub).Scan(&state.version, &state.status, &state.known, &state.blocked, &state.enabled, &state.queued)
 	return state, err
 }
 
@@ -160,7 +198,18 @@ func (s subjectState) apply(ctx context.Context, tx pgx.Tx, in v1.Event, reconci
 	if version < 1 || (status != "active" && status != "suspended" && status != "deleted") || (s.known && version < s.version) {
 		return false, nil
 	}
-	if s.known && version == s.version && status == s.status && !reconciled {
+	same := s.known && version == s.version && status == s.status
+	if same && !reconciled {
+		// The first live read only establishes a baseline. Relay the first
+		// real event for it, even when the snapshot is already known.
+		if in.EventID != "" && !s.queued {
+			if err := queueIdentity(ctx, tx, in); err != nil {
+				return false, err
+			}
+			if _, err := tx.Exec(ctx, "UPDATE subjects SET snapshot_queued=true WHERE id=$1", in.Sub); err != nil {
+				return false, err
+			}
+		}
 		return s.enabled && !s.blocked && status == "active", nil
 	}
 	conflict := s.known && version == s.version && status != s.status
@@ -177,8 +226,11 @@ func (s subjectState) apply(ctx context.Context, tx pgx.Tx, in v1.Event, reconci
 			return false, err
 		}
 	}
+	relay := !same && !resurrection && (s.known || in.EventID != "")
+	// A rejected resurrection leaves the stored status at deleted.
+	queued := relay || (s.queued && version == s.version && status == s.status)
 	if _, err := tx.Exec(ctx, `UPDATE subjects SET security_version=$2,status=$3,blocked=$4,
-        version_known=true WHERE id=$1`, in.Sub, version, status, blocked); err != nil {
+        version_known=true,snapshot_queued=$5 WHERE id=$1`, in.Sub, version, status, blocked, queued); err != nil {
 		return false, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE platform_sessions SET revoked_at=clock_timestamp()
@@ -186,17 +238,11 @@ func (s subjectState) apply(ctx context.Context, tx pgx.Tx, in v1.Event, reconci
 		return false, err
 	}
 	if blocked {
-		// Change the job ID so that a read started before this change can
-		// never release a newer block, even at the same security version.
-		if _, err := tx.Exec(ctx, "DELETE FROM identity_jobs WHERE kind='reconcile' AND subject=$1", in.Sub); err != nil {
+		if err := scheduleReconciliation(ctx, tx, in); err != nil {
 			return false, err
 		}
-		if err := queueIdentity(ctx, tx, v1.Event{Type: "reconcile", Sub: in.Sub, SubjectVersion: version, OccurredAt: time.Now().Unix()}); err != nil {
-			return false, err
-		}
-		slog.Warn("subject reconciliation scheduled")
 	}
-	if (s.known || in.Reason != "") && !resurrection && (!reconciled || version != s.version || status != s.status) {
+	if relay {
 		if in.Reason == "" {
 			in.Reason = status
 			if status == "active" {

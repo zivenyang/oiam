@@ -68,7 +68,7 @@ func (e Events) drain(ctx context.Context, reconcile bool) {
 
 type identityJob struct {
 	v1.Event
-	attempt int64
+	attempt, revision int64
 }
 
 // Claim in one autocommit statement. A crash after delivery but before
@@ -82,9 +82,9 @@ func (e Events) process(ctx context.Context, reconcile bool) (bool, error) {
         )
         UPDATE identity_jobs j SET available_at=clock_timestamp()+interval '15 seconds',attempts=attempts+1
         FROM due WHERE j.id=due.id RETURNING j.id::text,kind,issuer,subject::text,subject_version,
-            occurred_at,coalesce(platform_sid::text,''),coalesce(status,''),coalesce(reason,''),attempts`, reconcile).
+            occurred_at,coalesce(platform_sid::text,''),coalesce(status,''),coalesce(reason,''),attempts,revision`, reconcile).
 		Scan(&job.EventID, &job.Type, &job.Iss, &job.Sub, &job.SubjectVersion, &job.OccurredAt, &job.PlatformSID,
-			&job.Status, &job.Reason, &job.attempt)
+			&job.Status, &job.Reason, &job.attempt, &job.revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -146,11 +146,22 @@ func (e Events) reconcile(ctx context.Context, job identityJob) error {
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "DELETE FROM identity_jobs WHERE id=$1 AND attempts=$2", job.EventID, job.attempt)
-		if err != nil || tag.RowsAffected() == 0 {
+		tag, err := tx.Exec(ctx, "DELETE FROM identity_jobs WHERE id=$1 AND attempts=$2 AND revision=$3",
+			job.EventID, job.attempt, job.revision)
+		if err != nil {
 			return err
 		}
-		if reply.SubjectVersion < state.version || (state.status == "deleted" && reply.Status != "deleted") {
+		if tag.RowsAffected() == 0 {
+			// New evidence arrived during this lookup. Release only our own
+			// lease, leaving any newer worker or quarantine undisturbed.
+			_, err := tx.Exec(ctx, `UPDATE identity_jobs SET available_at=clock_timestamp()
+				WHERE id=$1 AND attempts=$2 AND revision<>$3 AND quarantined_at IS NULL`,
+				job.EventID, job.attempt, job.revision)
+			return err
+		}
+		// Before the first authoritative snapshot the stored counter may
+		// still be local to M1. The job's minimum version always applies.
+		if state.known && (reply.SubjectVersion < state.version || (state.status == "deleted" && reply.Status != "deleted")) {
 			return unresolved
 		}
 		_, err = state.apply(ctx, tx, snapshot(reply.Sub, reply.SubjectVersion, reply.Status), true)

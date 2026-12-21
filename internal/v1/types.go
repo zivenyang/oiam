@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// ClockSkewSeconds is the maximum clock difference between services.
+const ClockSkewSeconds = 2
+
 var (
 	ErrInvalid   = errors.New("invalid_request")
 	ErrForbidden = errors.New("forbidden")
@@ -40,6 +43,14 @@ type Session struct {
 	SubjectVersion int64  `json:"subject_version,omitempty"`
 	CheckedAt      int64  `json:"checked_at"`
 }
+
+// ValidTimes compares timestamps from an active login against the original
+// authority clock. Expiration is exclusive on both clocks, without grace.
+func (s Session) ValidTimes(now int64) bool {
+	return s.AuthTime > 0 && s.AuthTime <= s.CheckedAt && s.CheckedAt <= now+ClockSkewSeconds &&
+		s.ExpiresAt > max(now, s.CheckedAt)
+}
+
 type Subject struct {
 	Active         bool   `json:"active"`
 	Sub            string `json:"sub,omitempty"`

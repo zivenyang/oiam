@@ -23,7 +23,7 @@ M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。三服
 | 并蒂莲认证后端 | `https://ai-cloud-auth.localhost:18080` | `https://127.0.0.1:18444` | `spiffe://oiam.local/ai-cloud-auth` |
 | 雅集 | `https://yaji.localhost:18081` | `https://127.0.0.1:18445` | `spiffe://oiam.local/yaji` |
 
-这些地址可按环境替换，内部 origin 独立配置，均无尾斜杠。端口不能隔离 Cookie，真实浏览器联调请用三个不同的主机名和匹配证书。每个环境和目标实例组合独立签发内部 CA，服务持有自己的 clientAuth + serverAuth 证书和私钥，校验链、有效期、唯一 URI 及目标 DNS/IP SAN。公网证书与内部信任根分离，不信任 CN 或代理头。内部每次只发一个最多 16 KiB 的 JSON 对象，设置 `Content-Type: application/json`、`X-Request-ID`，确认另设 `Idempotency-Key`，两个请求头各用 1–128 位 URL 非保留字符，建议随机 UUID。回查需实时生成 `checked_at`，联调主机时钟差应在 2 秒以内。
+这些地址可按环境替换，内部 origin 独立配置，均无尾斜杠。端口不能隔离 Cookie，真实浏览器联调请用三个不同的主机名和匹配证书。每个环境和目标实例组合独立签发内部 CA，服务持有自己的 clientAuth + serverAuth 证书和私钥，校验链、有效期、唯一 URI 及目标 DNS/IP SAN。公网证书与内部信任根分离，不信任 CN 或代理头。内部每次只发一个最多 16 KiB 的 JSON 对象，设置 `Content-Type: application/json`、`X-Request-ID`，确认另设 `Idempotency-Key`，两个请求头各用 1–128 位 URL 非保留字符，建议随机 UUID。回查需实时生成 `checked_at`，联调主机时钟差应在 2 秒以内。登录确认保留来源的原始 `auth_time` 和 `checked_at` 进行比较，认证时间不得晚于核实时间。时钟容差不会延长会话有效期。
 
 1. 仅 `application_id=yaji`、`client_id=yaji-web`，按试点 UUID 显式授予准入。静态登记回调为雅集公开 origin 加 `/api/auth/oidc/callback`，逐字匹配。`ai-cloud-yaji` 预留给 M3，不能作为网页登录客户端。
 2. oiam 公开 `GET /login?id=…` 检查原 Cookie 后 302 到并蒂莲公开 `GET /auth/oiam?transaction_id=…`。并蒂莲核实同源、CSRF 与当前登录，仅通过同源 `POST /api/v1/auth/oiam/confirm` 取得完成码。拒绝用户指定的跳转目标。
@@ -36,7 +36,7 @@ M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。三服
 
 **三种引用。** `login_sid` 指并蒂莲的一次登录，来自后端核实过的会话。`platform_sid` 是 oiam 为该登录关联的不透明平台会话引用，Web 与 MCP 首次接入时按来源和登录会话唯一创建。雅集再维护本域会话。各引用不能单独用于认证。禁止用 OIDC 库的 `sid`、聊天 ID 或 Agent 运行令牌替代。每次新登录必须生成新的高熵 `login_sid`，同一环境内永久不复用。重复确认只能缩短平台会话期限。退出、过期或撤销后，即使来源返回更晚的到期时间，也必须重新登录并取得新引用。
 
-M1 只保存来源会话引用的摘要。M2 由并蒂莲生成稳定、可回查且不具登录能力的 `login_sid`，在 oiam 持久关联该引用以支持反向核验。不得保存原 JWT、上游 Cookie 或目录令牌。并蒂莲的安全版本映射到 oiam 登录身份的 `SecurityVersion`。跨服务的策略版本和事件记录由迁移 006、007 引入。
+M1 只保存来源会话引用的摘要。M2 由并蒂莲生成稳定、可回查且不具登录能力的 `login_sid`，在 oiam 持久关联该引用以支持反向核验。不得保存原 JWT、上游 Cookie 或目录令牌。并蒂莲的安全版本映射到 oiam 登录身份的 `SecurityVersion`。跨服务的策略版本和事件记录由迁移 006、007 引入，迁移 008 补充快照入队标记与对账任务修订号。
 
 **内部传输。** 表中 `/internal/v1/` 只在独立监听地址接受 mTLS。双向核验证书链、有效期和配置的服务身份，逐环境、调用方、目标实例、路径和方法授权。并蒂莲认证后端与雅集网关分用证书。禁用跨站重定向、浏览器和 Agent 容器访问。服务身份及实例从受信配置确定，不信任请求头自报的调用方。公开的 OIDC 和 OAuth 端点使用各自协议规定的客户端认证。
 

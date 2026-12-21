@@ -73,7 +73,10 @@ func (p peer) post(ctx context.Context, path string, body []byte, out any, names
 	if !jsonHeader(resp.Header) {
 		return nil, &v1.DeliveryError{Permanent: path != eventPath}
 	}
-	m := decode(resp.Body, out, names...)
+	m, err := readJSON(resp.Body, out, names...)
+	if err != nil {
+		return nil, &v1.DeliveryError{}
+	}
 	if m == nil {
 		// A malformed status is not a transient failure. Do not retry into
 		// a partially decoded destination. A bad event ack remains pending.
@@ -85,7 +88,8 @@ func (p peer) post(ctx context.Context, path string, body []byte, out any, names
 var unavailable = errors.New("identity status unavailable")
 
 // Only read-only status queries are retried here. Both attempts and any
-// Retry-After delay share a single deadline.
+// Retry-After delay share a single deadline. Return sanitized delivery errors
+// intact so background reconciliation can defer or quarantine its next run.
 func (c *Client) query(ctx context.Context, path string, in map[string]string, out any, names ...string) (fields, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
@@ -97,23 +101,26 @@ func (c *Client) query(ctx context.Context, path string, in map[string]string, o
 	if trouble != nil && !trouble.Permanent {
 		deadline, _ := ctx.Deadline()
 		if time.Until(deadline) <= trouble.RetryAfter {
-			return nil, unavailable
+			return nil, trouble
 		}
 		select {
 		case <-ctx.Done():
-			return nil, unavailable
+			return nil, trouble
 		case <-time.After(trouble.RetryAfter):
 		}
 		m, trouble = c.auth.post(ctx, prefix+path, body, out, names...)
 	}
-	if trouble != nil || !m.has("active") || ctx.Err() != nil {
+	if trouble != nil {
+		return nil, trouble
+	}
+	if !m.has("active") || ctx.Err() != nil {
 		return nil, unavailable
 	}
 	return m, nil
 }
 
 func fresh(checkedAt, start int64) bool {
-	return checkedAt >= start-2 && checkedAt <= time.Now().Unix()+2
+	return checkedAt >= start-v1.ClockSkewSeconds && checkedAt <= time.Now().Unix()+v1.ClockSkewSeconds
 }
 
 func (c *Client) Session(ctx context.Context, ref string) (v1.Session, error) {
@@ -125,15 +132,15 @@ func (c *Client) Session(ctx context.Context, ref string) (v1.Session, error) {
 		return v1.Session{}, unavailable
 	}
 	if s.Active {
-		if ref == "" || s.LoginSID != ref || !v1.ValidUUID(s.Sub) || s.AuthTime <= 0 || s.AuthTime > s.CheckedAt ||
-			s.ExpiresAt <= s.CheckedAt || s.ExpiresAt <= time.Now().Unix() || s.SubjectVersion <= 0 ||
+		if ref == "" || s.LoginSID != ref || !v1.ValidUUID(s.Sub) || !s.ValidTimes(time.Now().Unix()) || s.SubjectVersion <= 0 ||
 			(s.Method != "local" && s.Method != "ldap" && s.Method != "unigate") {
 			return v1.Session{}, unavailable
 		}
 	} else if m.has("login_sid", "sub", "auth_time", "method", "expires_at", "subject_version") {
 		return v1.Session{}, unavailable
 	}
-	s.CheckedAt = min(s.CheckedAt, time.Now().Unix())
+	// Preserve the original pair for login confirmation. Access takes the
+	// earlier local/authority time when reporting freshness to the RP.
 	return s, nil
 }
 
@@ -142,7 +149,10 @@ func (c *Client) Subject(ctx context.Context, sub string) (v1.Subject, error) {
 	var s v1.Subject
 	m, err := c.query(ctx, "subject-status", map[string]string{"sub": sub}, &s,
 		"active", "sub", "status", "subject_version", "checked_at")
-	if err != nil || !fresh(s.CheckedAt, start) {
+	if err != nil {
+		return v1.Subject{}, err
+	}
+	if !fresh(s.CheckedAt, start) {
 		return v1.Subject{}, unavailable
 	}
 	if s.Active || m.has("sub", "status", "subject_version") {

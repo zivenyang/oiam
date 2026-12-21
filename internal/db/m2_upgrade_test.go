@@ -19,6 +19,36 @@ import (
 	"github.com/zivenyang/oiam/migrations"
 )
 
+// Recreate an existing installation with the original migration checksums.
+func installThrough(t *testing.T, pool *pgxpool.Pool, last string) {
+	t.Helper()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE schema_migrations (name text PRIMARY KEY, checksum text NOT NULL,
+		applied_at timestamptz NOT NULL DEFAULT now())`)
+	files, err := migrations.Files.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		sql, err := migrations.Files.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(sql))
+		exec("INSERT INTO schema_migrations(name,checksum) VALUES ($1,$2)", file.Name(), fmt.Sprintf("%x", sha256.Sum256(sql)))
+		if file.Name() == last {
+			exec("INSERT INTO issuer_config(issuer) VALUES ($1)", dbtest.Issuer)
+			return
+		}
+	}
+	t.Fatalf("missing migration %s", last)
+}
+
 func TestM2UpgradeFrom005(t *testing.T) {
 	ctx := t.Context()
 	pool := dbtest.Empty(t)
@@ -33,16 +63,7 @@ func TestM2UpgradeFrom005(t *testing.T) {
 		_, err := pool.Exec(ctx, sql, args...)
 		must(err)
 	}
-	// Recreate exactly the M1 release, including its migration checksums.
-	exec(`CREATE TABLE schema_migrations (name text PRIMARY KEY, checksum text NOT NULL,
-        applied_at timestamptz NOT NULL DEFAULT now())`)
-	for _, name := range []string{"001_core.sql", "002_keys.sql", "003_audit_key.sql", "004_login_references.sql", "005_signing_state.sql"} {
-		sql, err := migrations.Files.ReadFile(name)
-		must(err)
-		exec(string(sql))
-		exec("INSERT INTO schema_migrations(name,checksum) VALUES ($1,$2)", name, fmt.Sprintf("%x", sha256.Sum256(sql)))
-	}
-	exec("INSERT INTO issuer_config(issuer) VALUES ($1)", dbtest.Issuer)
+	installThrough(t, pool, "005_signing_state.sql")
 	var wrap [32]byte
 	rand.Read(wrap[:])
 	keys := keyring.New(pool, wrap)
@@ -119,5 +140,46 @@ func TestM2UpgradeFrom005(t *testing.T) {
 	must(err)
 	if identity.Subject != sub || identity.SessionRef != freshRef {
 		t.Fatal("M2 transaction changed across restart")
+	}
+}
+
+func TestM2UpgradeFrom007(t *testing.T) {
+	ctx := t.Context()
+	pool := dbtest.Empty(t)
+	installThrough(t, pool, "007_events.sql")
+	const queued = "00000000-0000-4000-8000-000000000043"
+	const baseline = "00000000-0000-4000-8000-000000000044"
+	const job = "00000000-0000-4000-8000-000000000045"
+	if _, err := pool.Exec(ctx, `INSERT INTO subjects (id, version_known, security_version)
+		VALUES ($1,true,7),($2,true,7)`, queued, baseline); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO identity_jobs
+		(id,kind,issuer,subject,subject_version,status,reason,occurred_at,attempts,quarantined_at)
+		VALUES ($1,'subject.changed',$2,$3,7,'active','password_reset',1800000000,3,now())`,
+		job, dbtest.Issuer, queued); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, pool, dbtest.Issuer); err != nil {
+		t.Fatal(err)
+	}
+	e := platform.Events{Store: platform.Store{Pool: pool}, Issuer: dbtest.Issuer}
+	for _, sub := range []string{queued, baseline} {
+		in := v1.Event{EventID: rand.Text(), Type: "subject.changed", Iss: e.Issuer, Sub: sub,
+			SubjectVersion: 7, Status: "active", Reason: "password_reset", OccurredAt: 1800000000}
+		if receipt, err := e.Receive(ctx, in); err != nil || receipt.Result != "applied" {
+			t.Fatal("event not acknowledged after upgrade")
+		}
+	}
+	var ok bool
+	err := pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM identity_jobs)=2
+		AND EXISTS (SELECT FROM identity_jobs WHERE id=$1 AND subject=$2
+			AND attempts=3 AND revision=0 AND quarantined_at IS NOT NULL)
+		AND EXISTS (SELECT FROM identity_jobs WHERE subject=$3 AND kind='subject.changed'
+			AND attempts=0 AND quarantined_at IS NULL)
+		AND (SELECT bool_and(snapshot_queued) FROM subjects)`, job, queued, baseline).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("migration lost quarantine, duplicated a job or skipped the first relay")
 	}
 }

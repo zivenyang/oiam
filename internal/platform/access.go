@@ -36,10 +36,14 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 	}
 	var grant, ref string
 	var policy int64
+	// Once a newer directory version is known, an old authorization is
+	// definitively invalid even if the directory is currently unavailable.
 	err := s.Store.Pool.QueryRow(ctx, `SELECT g.id::text,g.policy_version FROM app_grants g
- JOIN subjects u ON u.id=g.subject JOIN applications a ON a.id=g.app_id
- WHERE g.subject=$1 AND a.id='yaji' AND a.enabled AND u.enabled AND NOT u.blocked
- AND ($2=0::bigint OR g.policy_version=$2)`, in.Sub, in.PolicyVersion).Scan(&grant, &policy)
+		JOIN subjects u ON u.id=g.subject JOIN applications a ON a.id=g.app_id
+		WHERE g.subject=$1 AND a.id='yaji' AND a.enabled AND u.enabled AND NOT u.blocked
+		AND ($2=0::bigint OR g.policy_version=$2)
+		AND ($3=0::bigint OR NOT u.version_known OR u.security_version<=$3)`,
+		in.Sub, in.PolicyVersion, in.SubjectVersion).Scan(&grant, &policy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return no, nil
 	}
@@ -96,11 +100,15 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 		}
 		var expiry time.Time
 		if web {
+			// Persist the shorter deadline even when it elapsed waiting for
+			// locks. A later directory response must never revive this login.
+			var live bool
 			err = tx.QueryRow(ctx, `UPDATE platform_sessions SET expires_at=least(expires_at,$1)
- WHERE id=$2 AND subject=$3 AND security_version=$4 AND login_sid=$5 AND admission_id=$6
- AND revoked_at IS NULL AND least(expires_at,$1)>clock_timestamp()
- RETURNING expires_at`, time.Unix(session.ExpiresAt, 0), in.PlatformSID, in.Sub, version, ref, grant).Scan(&expiry)
-			if errors.Is(err, pgx.ErrNoRows) {
+				WHERE id=$2 AND subject=$3 AND security_version=$4 AND login_sid=$5 AND admission_id=$6
+				AND revoked_at IS NULL
+				RETURNING expires_at, expires_at>clock_timestamp()`,
+				time.Unix(session.ExpiresAt, 0), in.PlatformSID, in.Sub, version, ref, grant).Scan(&expiry, &live)
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && !live) {
 				return nil
 			}
 			if err != nil {

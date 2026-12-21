@@ -299,3 +299,134 @@ func TestObservedVersionChangeBeforeEvent(t *testing.T) {
 	observe(12, "active", true)
 	eventCheck(t, e, `SELECT reason='reactivated' FROM identity_jobs WHERE subject_version=12`)
 }
+
+func TestLoginRevocationAheadOfSubject(t *testing.T) {
+	for _, mapped := range []bool{false, true} {
+		name := "unmapped"
+		if mapped {
+			name = "mapped"
+		}
+		t.Run(name, func(t *testing.T) {
+			e, peer := eventSetup(t)
+			ref := rand.Text()
+			if mapped {
+				ref = addDevice(t, e)
+			}
+			other := addDevice(t, e)
+			in := loginRevoked(ref)
+			in.SubjectVersion = 10
+			receive(t, e, in, "applied")
+			receive(t, e, in, "duplicate")
+			eventCheck(t, e, `SELECT blocked AND security_version=7 AND status='active'
+				AND EXISTS (SELECT FROM identity_jobs WHERE kind='reconcile' AND subject_version=10)
+				AND EXISTS (SELECT FROM login_references WHERE source_hash=$1)
+				AND NOT EXISTS (SELECT FROM platform_sessions WHERE login_sid=$2 AND revoked_at IS NULL)
+				AND EXISTS (SELECT FROM platform_sessions WHERE login_sid=$3 AND revoked_at IS NULL)
+				AND (EXISTS (SELECT FROM identity_jobs WHERE kind='session.revoked'))=$4
+				AND NOT EXISTS (SELECT FROM identity_jobs WHERE kind='subject.changed')
+				FROM subjects`, digest(ref), ref, other, mapped)
+			// An intermediate snapshot must not lower the reconciliation floor.
+			receive(t, e, incoming(8, "active"), "applied")
+			peer.lookup = func() (v1.Subject, error) {
+				return v1.Subject{Sub: eventSub, Active: true, Status: "active", SubjectVersion: 9}, nil
+			}
+			runJob(t, e, true, true)
+			eventCheck(t, e, `SELECT blocked AND EXISTS (
+				SELECT FROM identity_jobs WHERE kind='reconcile' AND subject_version=10 AND attempts=1) FROM subjects`)
+			eventExec(t, e, "UPDATE identity_jobs SET available_at=now() WHERE kind='reconcile'")
+			peer.lookup = func() (v1.Subject, error) {
+				return v1.Subject{Sub: eventSub, Status: "suspended", SubjectVersion: 10}, nil
+			}
+			runJob(t, e, true, true)
+			eventCheck(t, e, `SELECT NOT blocked AND security_version=10 AND status='suspended'
+				AND NOT EXISTS (SELECT FROM identity_jobs WHERE kind='reconcile')
+				AND EXISTS (SELECT FROM identity_jobs WHERE kind='subject.changed' AND subject_version=10 AND status='suspended')
+				FROM subjects`)
+		})
+	}
+}
+
+func TestLoginRevocationDuringReconciliation(t *testing.T) {
+	e, peer := eventSetup(t)
+	receive(t, e, incoming(9, "active"), "applied")
+	peer.lookup = func() (v1.Subject, error) {
+		in := loginRevoked(rand.Text())
+		in.SubjectVersion = 12
+		receive(t, e, in, "applied")
+		return v1.Subject{Sub: eventSub, SubjectVersion: 9, Active: true, Status: "active"}, nil
+	}
+	runJob(t, e, true, true)
+	eventCheck(t, e, `SELECT blocked AND EXISTS (
+		SELECT FROM identity_jobs WHERE kind='reconcile' AND subject_version=12) FROM subjects`)
+}
+
+func TestFirstSubjectEventAfterBaseline(t *testing.T) {
+	e, peer := eventSetup(t)
+	in := incoming(7, "active")
+	eventCheck(t, e, "SELECT NOT EXISTS (SELECT FROM identity_jobs)")
+	receive(t, e, in, "applied")
+	receive(t, e, in, "duplicate")
+	peer.deliver = func(out v1.Event) error {
+		if out.EventID == in.EventID || out.Sub != in.Sub || out.Type != in.Type || out.SubjectVersion != 7 ||
+			out.Status != in.Status || out.Reason != in.Reason || out.OccurredAt != in.OccurredAt {
+			t.Fatal("incorrect relay after first authoritative read")
+		}
+		return nil
+	}
+	runJob(t, e, false, true)
+	// After successful delivery the outbox is empty. A new source ID for
+	// the same snapshot must not create another downstream invalidation.
+	receive(t, e, incoming(7, "active"), "applied")
+	runJob(t, e, false, false)
+}
+
+func TestLogoutBeforeFirstSubjectSnapshot(t *testing.T) {
+	e, peer := eventSetup(t)
+	const sub = "00000000-0000-4000-8000-000000000015"
+	if err := e.Store.Grant(t.Context(), "yaji", sub); err != nil {
+		t.Fatal(err)
+	}
+	peer.lookup = func() (v1.Subject, error) {
+		ev := loginRevoked(rand.Text())
+		ev.Sub, ev.SubjectVersion = sub, 10
+		receive(t, e, ev, "applied")
+		return v1.Subject{Sub: sub, Active: true, Status: "active", SubjectVersion: 7, CheckedAt: time.Now().Unix()}, nil
+	}
+	out, err := (SSO{Events: e}).Access(t.Context(), v1.AccessRequest{Iss: e.Issuer, Sub: sub, ApplicationID: "yaji", Mode: "subject"})
+	if err != nil || out.Active {
+		t.Fatal("accepted stale first snapshot after a newer login revocation")
+	}
+	eventCheck(t, e, `SELECT blocked AND EXISTS (SELECT FROM identity_jobs
+		WHERE kind='reconcile' AND subject=$1 AND subject_version=10) FROM subjects WHERE id=$1`, sub)
+}
+
+func TestConflictingSnapshotPreservesDeletedRelay(t *testing.T) {
+	e, peer := eventSetup(t)
+	receive(t, e, incoming(8, "deleted"), "applied")
+	peer.deliver = func(v1.Event) error { return nil }
+	runJob(t, e, false, true)
+	receive(t, e, incoming(8, "active"), "applied")
+	peer.lookup = func() (v1.Subject, error) {
+		return v1.Subject{Sub: eventSub, Status: "deleted", SubjectVersion: 8}, nil
+	}
+	runJob(t, e, true, true)
+	receive(t, e, incoming(8, "deleted"), "applied")
+	runJob(t, e, false, false)
+	eventCheck(t, e, `SELECT NOT blocked AND status='deleted' AND snapshot_queued FROM subjects`)
+}
+
+func TestReconcileBeforeFirstDirectoryVersion(t *testing.T) {
+	e, peer := eventSetup(t)
+	// M1 used this counter for local enable/disable operations. Its value
+	// is unrelated to the first directory version after the upgrade.
+	eventExec(t, e, "UPDATE subjects SET version_known=false,security_version=20")
+	in := loginRevoked(rand.Text())
+	in.SubjectVersion = 10
+	receive(t, e, in, "applied")
+	peer.lookup = func() (v1.Subject, error) {
+		return v1.Subject{Sub: eventSub, Status: "active", Active: true, SubjectVersion: 10}, nil
+	}
+	runJob(t, e, true, true)
+	eventCheck(t, e, `SELECT version_known AND security_version=10 AND NOT blocked
+		AND NOT EXISTS (SELECT FROM identity_jobs WHERE kind='reconcile') FROM subjects`)
+}

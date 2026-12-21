@@ -64,15 +64,15 @@ func (s SSO) Confirm(ctx context.Context, id, ref, key string) (v1.Completion, e
 		}
 		return v1.Completion{}, v1.ErrLogin
 	}
+	if session.LoginSID != ref || !validUUID(session.Sub) || !session.ValidTimes(time.Now().Unix()) {
+		return v1.Completion{}, v1.ErrLogin
+	}
 	user := login.Identity{
 		Subject: session.Sub, SessionRef: ref, SecurityVersion: session.SubjectVersion,
 		AuthTime: time.Unix(session.AuthTime, 0), ExpiresAt: time.Unix(session.ExpiresAt, 0),
 	}
-	if session.LoginSID != ref || !validUUID(user.Subject) || user.AuthTime.After(time.Now()) || !user.ExpiresAt.After(time.Now()) {
-		return v1.Completion{}, v1.ErrLogin
-	}
-	// A changed directory version is authoritative even if this particular
-	// request expires or the login reference has already been revoked.
+	// Persist a changed version or shorter login deadline even if the
+	// subsequent transaction cannot issue a completion code.
 	var observed bool
 	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 		var admitted bool
@@ -82,6 +82,13 @@ func (s SSO) Confirm(ctx context.Context, id, ref, key string) (v1.Completion, e
 		}
 		var err error
 		observed, err = observeSubject(ctx, tx, user.Subject, user.SecurityVersion, "active")
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE platform_sessions SET expires_at=$1
+			WHERE source_hash=$2 AND subject=$3 AND security_version=$4 AND auth_time=$5
+			AND expires_at>$1 AND revoked_at IS NULL`,
+			user.ExpiresAt, digest(ref), user.Subject, user.SecurityVersion, user.AuthTime)
 		return err
 	})
 	if err != nil {

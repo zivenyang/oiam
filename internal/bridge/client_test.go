@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -69,6 +70,8 @@ func TestAuthority(t *testing.T) {
 				s.CheckedAt = now - 20
 			case "future":
 				s.CheckedAt = now + 30
+			case "fresh-login":
+				s.AuthTime, s.CheckedAt = now+2, now+2
 			case "expired":
 				s.ExpiresAt = now
 			case "wrong":
@@ -96,6 +99,9 @@ func TestAuthority(t *testing.T) {
 	if s, err := client.Session(t.Context(), "inactive"); err != nil || s.Active {
 		t.Fatal("inactive session not recognized")
 	}
+	if s, err := client.Session(t.Context(), "fresh-login"); err != nil || !s.Active || s.CheckedAt != s.AuthTime {
+		t.Fatal("lost the authority clock during a fresh login")
+	}
 	for _, ref := range []string{"overloaded", "redirect", "method", "version", "old", "future", "expired", "wrong", "null", "missing", "duplicate"} {
 		if s, err := client.Session(t.Context(), ref); err == nil || s.Active {
 			t.Errorf("invalid status accepted for %s", ref)
@@ -114,6 +120,56 @@ func TestAuthority(t *testing.T) {
 	defer cancel()
 	if _, err := client.Session(ctx, "timeout"); err == nil || ctx.Err() == nil {
 		t.Error("caller deadline not respected")
+	}
+}
+
+func TestSubjectRetryClassification(t *testing.T) {
+	cfg, cert := certificates(t)
+	tlsConfig := cfg.TLS.Clone()
+	tlsConfig.Certificates = []tls.Certificate{cert("ai-cloud-auth")}
+	tlsConfig.VerifyConnection = verifyPeer(self)
+	for _, tc := range []struct {
+		name     string
+		code     int
+		attempts int32
+		want     v1.DeliveryError
+	}{
+		{"limited", 429, 1, v1.DeliveryError{RetryAfter: 120 * time.Second}},
+		{"forbidden", 403, 1, v1.DeliveryError{Permanent: true}},
+		{"limited after retry", 503, 2, v1.DeliveryError{RetryAfter: 120 * time.Second}},
+		{"truncated response", 200, 2, v1.DeliveryError{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			cfg.Client.auth.origin = secureServer(t, tlsConfig, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := calls.Add(1)
+				if tc.code == 200 {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Length", "64")
+					_, _ = io.WriteString(w, `{"active":`)
+					return
+				}
+				if n < tc.attempts {
+					w.WriteHeader(503)
+					return
+				}
+				if tc.want.RetryAfter > 0 {
+					w.Header().Set("Retry-After", "120")
+				}
+				w.WriteHeader(tc.code)
+				_, _ = io.WriteString(w, "private diagnostic")
+			}))
+			subject, err := cfg.Client.Subject(t.Context(), testSub)
+			var failure *v1.DeliveryError
+			if subject.Active || !errors.As(err, &failure) || *failure != tc.want || calls.Load() != tc.attempts {
+				t.Fatal("subject query lost error classification or retried beyond the budget")
+			}
+			out := httptest.NewRecorder()
+			writeError(out, "trace", err)
+			if out.Code != 503 || strings.TrimSpace(out.Body.String()) != `{"error":"temporarily_unavailable","request_id":"trace"}` {
+				t.Fatal("exposed upstream failure details")
+			}
+		})
 	}
 }
 

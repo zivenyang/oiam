@@ -29,28 +29,37 @@ func jsonHeader(h http.Header) bool {
 	return err == nil && media == "application/json" && (!ok || strings.EqualFold(cs, "utf-8"))
 }
 
-// v2 rejects malformed UTF-8, duplicate keys (including extensions), trailing
-// JSON and fractional versions. Retain member presence to distinguish omission
-// from null, zero and forbidden combinations. Do not fold aliases into fields.
 func decode(r io.Reader, dst any, known ...string) fields {
+	m, _ := readJSON(r, dst, known...)
+	return m
+}
+
+// Keep transport failures separate from invalid JSON so an interrupted
+// response can be retried safely before any fields are decoded.
+func readJSON(r io.Reader, dst any, known ...string) (fields, error) {
 	const maxBytes = 16 << 10
 	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	// v2 rejects malformed UTF-8, duplicate keys and trailing JSON. Track
+	// presence separately to distinguish omitted, null and forbidden fields.
 	var m fields
-	if err != nil || len(data) > maxBytes || json.Unmarshal(data, &m) != nil || m == nil {
-		return nil
+	if len(data) > maxBytes || json.Unmarshal(data, &m) != nil || m == nil {
+		return nil, nil
 	}
 	for key, raw := range m {
 		if strings.EqualFold(key, "constraints") {
-			return nil
+			return nil, nil
 		}
 		for _, name := range known {
 			if strings.EqualFold(key, name) && (key != name || raw.Kind() == 'n') {
-				return nil
+				return nil, nil
 			}
 		}
 	}
 	if json.Unmarshal(data, dst) != nil {
-		return nil
+		return nil, nil
 	}
-	return m
+	return m, nil
 }
