@@ -1,14 +1,17 @@
 package oidcop
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
+	"github.com/zivenyang/oiam/internal/platform"
 )
 
 var verifierFormat = regexp.MustCompile(`^[a-zA-Z0-9._~-]{43,128}$`)
@@ -43,7 +46,17 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_request")
 		return
 	}
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if s.cloud != nil {
+		if err := s.storage.AuthorizeClientIDSecret(ctx, in.ClientID, in.ClientSecret); err != nil {
+			failure(w, err)
+			return
+		}
+	}
+	if !s.liveRequest(w, ctx, "", "", in.Code) {
+		return
+	}
 	var response *oidc.AccessTokenResponse
 	err = pgx.BeginFunc(ctx, s.storage.store.Pool, func(tx pgx.Tx) error {
 		st := s.storage
@@ -83,6 +96,25 @@ func (s *server) userInfo(w http.ResponseWriter, r *http.Request) {
 	header, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
 	id, subject, ok := s.bearer(token)
 	if found && strings.EqualFold(header, "Bearer") && len(r.Header.Values("Authorization")) == 1 && r.URL.RawQuery == "" && ok {
+		if s.source == nil {
+			fail(w, 503, "temporarily_unavailable")
+			return
+		}
+		if s.cloud != nil {
+			sid, err := s.storage.store.UserInfo(r.Context(), id, subject)
+			if err == nil {
+				err = s.cloud.CheckSession(r.Context(), subject, sid)
+			}
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, platform.ErrDenied) {
+					w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+					fail(w, 401, "invalid_token")
+				} else {
+					fail(w, 503, "temporarily_unavailable")
+				}
+				return
+			}
+		}
 		info := new(oidc.UserInfo)
 		err := s.storage.SetUserinfoFromToken(r.Context(), info, id, subject, "")
 		if err == nil {

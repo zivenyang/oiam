@@ -1,7 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test integration check cross db-up db-down dev admin
+.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser
 
 help:
+	@echo "make m2            Exercise M2 with a disposable DB, mTLS peers and CoreOS"
+	@echo "make m2-browser    Run the three-origin browser test with OIAM_TEST_CHROME"
+	@echo "make m2-dev        Start disposable oiam with OIAM_PILOT_UUID for joint tests"
 	@echo "make dev           Start local PostgreSQL and run oiamd over HTTPS"
 	@echo "make admin ARGS=…  Run oiam-admin against the local development database"
 	@echo "make db-down       Stop local PostgreSQL, keeping data"
@@ -14,6 +17,16 @@ build:
 
 test:
 	go test -mod=readonly -race ./...
+
+m2:
+	@./scripts/integration.sh -v ./internal/bridge ./internal/platform ./internal/v1 ./cmd/oiamd
+
+m2-browser:
+	@test -x "$$OIAM_TEST_CHROME" || { echo "Set OIAM_TEST_CHROME to a Chromium executable"; exit 1; }
+	@./scripts/integration.sh -v -run '^TestM2Browser$$' ./cmd/oiamd
+
+m2-dev: build
+	@./scripts/m2-dev.sh "$$OIAM_PILOT_UUID"
 
 integration:
 	@./scripts/integration.sh

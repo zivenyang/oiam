@@ -2,7 +2,7 @@
 
 [架构与信任边界](../docs/architecture.md) · [实施阶段与回退](../docs/roadmap.md)
 
-M1 提供 OIDC 协议端和隔离的身份验证测试。**下表是后续接入约定。所有内部端点、并蒂莲与雅集的接入改造、委托授权类型和事件投递均未实现。** 各阶段分别联调，不能用健康检查或模拟成功响应代替这些接口。
+M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。三服务联合验收另行进行。委托与受控写入仍为后续约定。[可执行的报文示例](m2.json)使用虚构数据，时间仅用于离线检查。
 
 | 阶段 | 调用方 → 接收方 | 接口 | 结果 |
 | --- | --- | --- | --- |
@@ -15,13 +15,28 @@ M1 提供 OIDC 协议端和隔离的身份验证测试。**下表是后续接入
 | M3 查询，M4 受控写入 | 并蒂莲雅集网关 → oiam | `POST /internal/v1/delegations` | 一次性用户委托断言 |
 | M3 | 并蒂莲雅集网关 → 雅集 OAuth Server | `POST /oauth/token` 新增 RFC 7523 授权类型 | 只签发本实例 MCP 访问令牌 |
 
+## M2 联调约定
+
+| 服务 | 浏览器 HTTPS origin 示例 | 内部 mTLS origin 示例 | 内部证书唯一 URI SAN |
+| --- | --- | --- | --- |
+| oiam | `https://oiam.localhost:18090` | `https://127.0.0.1:18443` | `spiffe://oiam.local/oiam` |
+| 并蒂莲认证后端 | `https://ai-cloud-auth.localhost:18080` | `https://127.0.0.1:18444` | `spiffe://oiam.local/ai-cloud-auth` |
+| 雅集 | `https://yaji.localhost:18081` | `https://127.0.0.1:18445` | `spiffe://oiam.local/yaji` |
+
+这些地址可按环境替换，内部 origin 独立配置，均无尾斜杠。端口不能隔离 Cookie，真实浏览器联调请用三个不同的主机名和匹配证书。每个环境和目标实例组合独立签发内部 CA，服务持有自己的 clientAuth + serverAuth 证书和私钥，校验链、有效期、唯一 URI 及目标 DNS/IP SAN。公网证书与内部信任根分离，不信任 CN 或代理头。内部每次只发一个最多 16 KiB 的 JSON 对象，设置 `Content-Type: application/json`、`X-Request-ID`，确认另设 `Idempotency-Key`，两个请求头各用 1–128 位 URL 非保留字符，建议随机 UUID。回查需实时生成 `checked_at`，联调主机时钟差应在 2 秒以内。
+
+1. 仅 `application_id=yaji`、`client_id=yaji-web`，按试点 UUID 显式授予准入。静态登记回调为雅集公开 origin 加 `/api/auth/oidc/callback`，逐字匹配。`ai-cloud-yaji` 预留给 M3，不能作为网页登录客户端。
+2. oiam 公开 `GET /login?id=…` 检查原 Cookie 后 302 到并蒂莲公开 `GET /auth/oiam?transaction_id=…`。并蒂莲核实同源、CSRF 与当前登录，仅通过同源 `POST /api/v1/auth/oiam/confirm` 取得完成码。拒绝用户指定的跳转目标。
+3. 并蒂莲使用 `location.replace` 导航到固定 issuer 加 `/login/resume#transaction_id=…&completion_code=…`，两个值分别 URL 编码。恢复页立即清除片段并用同源 `fetch` 发送表单 `POST /login/resume`（`application/x-www-form-urlencoded`）提交这两个字段。禁止把完成码放进查询串。成功后脚本截获 303，顶层导航到原 `/authorize/callback?id=…`，再 302 到登记回调。浏览器拒绝、事务超时、响应丢失均从雅集重新开始。
+4. ID Token 增加正整数 `subject_version`、`policy_version`。支持首次查询省略版本，建议雅集从签名声明取两者做首次比对。每次重授准入使用新策略版本。后续必须按原授权携带版本，任一不符即拒绝。回查先于事件发现升版时，`subject.changed` 中从停用转有效归类为 `reactivated`，持续有效的安全版本变化归类为 `password_changed`，只表示失效范围，实际改密或重置原因以源端审计为准。
+
 ## 通用规则
 
 **身份。** 每个环境固定一个 HTTPS `iss`，逐字比较。`sub` 为并蒂莲完成账号解析后的原用户 UUID（小写、带连字符、非零）。绑定操作不换号。同名、邮箱相同、目录 DN 相同都不能触发平台合并。雅集用 `(iss, sub)` 唯一约束和同一开户事务处理 Web 与 MCP 并发首用，默认普通成员，冲突时读回已有行。作者标识、角色、封禁和审批均由雅集维护。
 
 **三种引用。** `login_sid` 指并蒂莲的一次登录，来自后端核实过的会话。`platform_sid` 是 oiam 为该登录关联的不透明平台会话引用，Web 与 MCP 首次接入时按来源和登录会话唯一创建。雅集再维护本域会话。各引用不能单独用于认证。禁止用 OIDC 库的 `sid`、聊天 ID 或 Agent 运行令牌替代。每次新登录必须生成新的高熵 `login_sid`，同一环境内永久不复用。重复确认只能缩短平台会话期限。退出、过期或撤销后，即使来源返回更晚的到期时间，也必须重新登录并取得新引用。
 
-M1 只保存来源会话引用的摘要。M2 需让并蒂莲生成稳定、可回查且不具登录能力的 `login_sid`，在 oiam 持久关联该引用以支持反向核验。不得保存原 JWT、上游 Cookie 或目录令牌。并蒂莲的安全版本映射到 oiam 登录身份的 `SecurityVersion`。跨服务的策略版本和事件记录在后续增量迁移中引入。
+M1 只保存来源会话引用的摘要。M2 由并蒂莲生成稳定、可回查且不具登录能力的 `login_sid`，在 oiam 持久关联该引用以支持反向核验。不得保存原 JWT、上游 Cookie 或目录令牌。并蒂莲的安全版本映射到 oiam 登录身份的 `SecurityVersion`。跨服务的策略版本和事件记录由迁移 006、007 引入。
 
 **内部传输。** 表中 `/internal/v1/` 只在独立监听地址接受 mTLS。双向核验证书链、有效期和配置的服务身份，逐环境、调用方、目标实例、路径和方法授权。并蒂莲认证后端与雅集网关分用证书。禁用跨站重定向、浏览器和 Agent 容器访问。服务身份及实例从受信配置确定，不信任请求头自报的调用方。公开的 OIDC 和 OAuth 端点使用各自协议规定的客户端认证。
 

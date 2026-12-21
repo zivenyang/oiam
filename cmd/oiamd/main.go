@@ -16,10 +16,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/zivenyang/oiam/internal/bridge"
 	"github.com/zivenyang/oiam/internal/config"
 	"github.com/zivenyang/oiam/internal/db"
 	"github.com/zivenyang/oiam/internal/health"
 	"github.com/zivenyang/oiam/internal/keyring"
+	"github.com/zivenyang/oiam/internal/login"
 	"github.com/zivenyang/oiam/internal/oidcop"
 	"github.com/zivenyang/oiam/internal/platform"
 )
@@ -49,6 +51,21 @@ func run(ctx context.Context) error {
 		return errors.New("cannot listen on OIAM_LISTEN_ADDR")
 	}
 	defer listener.Close()
+	internal, err := bridge.Load()
+	if err != nil {
+		return err
+	}
+	var private net.Listener
+	if internal != nil {
+		if cfg.Issuer == internal.CloudOrigin {
+			return errors.New("login relay must have a separate origin")
+		}
+		private, err = net.Listen("tcp", internal.ListenAddr)
+		if err != nil {
+			return errors.New("cannot listen on OIAM_INTERNAL_LISTEN_ADDR")
+		}
+		defer private.Close()
+	}
 
 	startup, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -65,8 +82,20 @@ func run(ctx context.Context) error {
 	if err := keys.Ensure(startup); err != nil {
 		return errors.New("OIDC signing key initialization failed")
 	}
-	// M1 has no production login authority. Only tests supply a Source.
-	provider, err := oidcop.New(startup, pool, keys, cfg.Issuer, cfg.CryptoKey, nil)
+	var source login.Source
+	var sso *platform.SSO
+	if internal != nil {
+		key, err := login.LogoutKey(cfg.CryptoKey)
+		if err != nil {
+			return errors.New("cannot initialize login authority")
+		}
+		sso = &platform.SSO{
+			Events:  platform.Events{Store: store, Issuer: cfg.Issuer, Peer: internal.Client},
+			Session: internal.Client.Session, LogoutKey: key,
+		}
+		source = &login.Cloud{Origin: internal.CloudOrigin, Authority: sso}
+	}
+	provider, err := oidcop.New(startup, pool, keys, cfg.Issuer, cfg.CryptoKey, source)
 	if err != nil {
 		return errors.New("OIDC provider initialization failed")
 	}
@@ -86,7 +115,25 @@ func run(ctx context.Context) error {
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	errs := make(chan error, 1)
+	errs := make(chan error, 2)
+	servers := []*http.Server{srv}
+	if internal != nil {
+		api := &http.Server{
+			Handler: bridge.Handler(sso), TLSConfig: internal.TLS, ErrorLog: log.New(httpLog{}, "", 0),
+			ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second,
+		}
+		servers = append(servers, api)
+		go func() { errs <- api.ServeTLS(private, "", "") }()
+		jobs, stop := context.WithCancel(ctx)
+		stopped := make(chan struct{})
+		go func() { defer close(stopped); sso.Run(jobs) }()
+		defer func() { stop(); <-stopped }()
+	}
+	defer func() {
+		for _, server := range servers {
+			_ = server.Close()
+		}
+	}()
 	go func() { errs <- srv.ServeTLS(listener, "", "") }()
 	slog.Info("oiamd listening", "address", listener.Addr().String())
 	tick := time.NewTicker(5 * time.Minute)
@@ -104,9 +151,10 @@ func run(ctx context.Context) error {
 		case <-ctx.Done():
 			shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
 			defer done()
-			if err := srv.Shutdown(shutdown); err != nil {
-				_ = srv.Close()
-				return errors.New("HTTPS shutdown did not complete")
+			for _, server := range servers {
+				if err := server.Shutdown(shutdown); err != nil {
+					return errors.New("HTTPS shutdown did not complete")
+				}
 			}
 			slog.Info("oiamd stopped")
 			return nil

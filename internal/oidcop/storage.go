@@ -116,6 +116,8 @@ func (storage) SetUserinfoFromRequest(_ context.Context, info *oidc.UserInfo, re
 	// SetUserInfo replaces the existing ID token subject even for custom claims.
 	info.Subject = a.Subject
 	info.AppendClaims("platform_sid", a.SessionID)
+	info.AppendClaims("subject_version", a.SubjectVersion)
+	info.AppendClaims("policy_version", a.PolicyVersion)
 	return nil
 }
 func (s storage) SetUserinfoFromToken(ctx context.Context, info *oidc.UserInfo, id, subject, _ string) error {

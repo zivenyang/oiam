@@ -14,18 +14,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zivenyang/oiam/internal/v1"
 )
 
 type Store struct{ Pool *pgxpool.Pool }
 
 var (
-	ErrDenied     = errors.New("access denied")
-	identifier    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
-	canonicalUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	ErrDenied  = errors.New("access denied")
+	identifier = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 )
 
 func validUUID(id string) bool {
-	return canonicalUUID.MatchString(id) && id != "00000000-0000-0000-0000-000000000000"
+	return v1.ValidUUID(id)
 }
 
 // Only high-entropy random values are stored by digest, never user passwords.
@@ -154,6 +154,7 @@ func (s Store) Cleanup(ctx context.Context) error {
 		"DELETE FROM platform_sessions WHERE expires_at <= now()",
 		"DELETE FROM auth_requests WHERE expires_at <= now()",
 		"DELETE FROM access_tokens WHERE expires_at <= now()",
+		"DELETE FROM confirmation_keys WHERE expires_at <= now()",
 	} {
 		if _, err := s.Pool.Exec(ctx, query); err != nil {
 			return err

@@ -36,4 +36,7 @@ done
 
 export OIAM_TEST_DATABASE_URL="postgres://oiam:$POSTGRES_PASSWORD@$address/oiam_test?sslmode=disable"
 unset POSTGRES_PASSWORD OIAM_DATABASE_URL
-go test -mod=readonly -count=1 -race ./...
+unset OIAM_INTERNAL_LISTEN_ADDR OIAM_INTERNAL_CA_FILE OIAM_INTERNAL_CERT_FILE OIAM_INTERNAL_KEY_FILE \
+    OIAM_AI_CLOUD_ORIGIN OIAM_AI_CLOUD_INTERNAL_ORIGIN OIAM_YAJI_INTERNAL_ORIGIN
+if [ "$#" -eq 0 ]; then set -- ./...; fi
+go test -mod=readonly -count=1 -race "$@"

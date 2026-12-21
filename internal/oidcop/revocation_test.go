@@ -164,3 +164,14 @@ func TestLoginReferenceAfterCleanup(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyVersionInvalidatesIssuedCredentials(t *testing.T) {
+	f := setup(t)
+	token := f.exchange(t, f.authorize(t))
+	a := f.authorize(t)
+	_, err := f.store.Pool.Exec(f.ctx, "UPDATE app_grants SET policy_version=nextval('policy_versions')")
+	check(t, err)
+	f.userInfo(t, token, http.StatusUnauthorized)
+	f.rejectExchange(t, f.auth, a)
+	f.userInfo(t, f.exchange(t, f.authorize(t)), http.StatusOK)
+}

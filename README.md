@@ -1,8 +1,10 @@
 # oiam
 
-oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平台身份。当前完成 **M1 持久化 OIDC 服务端**。服务可独立启动，在 PostgreSQL 16 中保存应用登记、授权事务、平台会话、撤销状态、签名密钥和审计记录。
+oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平台身份。当前已完成 **M2 网页单点登录与跨服务身份生命周期的 oiam 独立验收**。服务可独立启动，在 PostgreSQL 16 中保存应用登记、授权事务、平台会话、撤销状态、签名密钥和审计记录。
 
-**完整登录目前只在隔离测试中运行。** `oiamd` 不含模拟账号和测试登录开关。真实登录来源将在 M2 接入，当前访问 `/login` 返回 503。服务就绪表示进程能访问数据库，不代表已经接通用户目录。请勿用于生产登录。
+`oiamd` 通过独立 mTLS 接口回查并蒂莲登录状态、确认浏览器事务、核验应用准入并向雅集投递撤销事件。未配置来源时 `/login` 返回 503。模拟身份仅存在于测试二进制。就绪检查只反映数据库连通性。真实三服务联合验收和生产试点待完成。
+
+[联调、证书与故障恢复](docs/m2.md) · [v1 示例报文](contracts/m2.json)
 
 [架构与实施决策](docs/architecture.md) · [跨服务契约 v1](contracts/README.md) · [路线图与回退](docs/roadmap.md) · [依赖版本](go.mod)
 
@@ -12,10 +14,14 @@ oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平�
 
 ```sh
 make integration
+make m2
+# 仅在需要持久化的本地开发库时运行
 make dev
 ```
 
 `make integration` 通过 Docker 创建独立 PostgreSQL 16，使用随机回环端口和随机密码。测试按临时 schema 隔离，退出时移除容器和匿名卷。测试中的 CoreOS 客户端通过本地 TLS 完成发现、登录、换码、验签和 UserInfo，并验证并发、重启、失效和密钥轮换。仅使用合成身份，测试不会跟随跳转访问外部站点。
+
+`make m2` 单独运行身份接入、证书、版本、事件、契约和 Web SSO 测试。`OIAM_TEST_CHROME` 设置为 Chrome 或 Chromium 的绝对可执行路径后，`make integration` 和 `make m2` 还会运行三域浏览器测试，也可单独执行 `make m2-browser`。手工联合开发使用独立的 `make m2-dev`，见[操作说明](docs/m2.md)。
 
 `make dev` 构建两条命令，启动持久化的 Compose 开发库，自动迁移并在前台启动 HTTPS 服务。第一次运行会在 Git 忽略的 `.local/` 下生成开发库密码、主密钥和回环证书。另开终端检查服务。
 
@@ -41,7 +47,8 @@ curl --cacert .local/dev-cert.pem "$base/keys"
 ```sh
 make admin ARGS=migrate
 (umask 077 && set -C && openssl rand -hex 32 > .local/client-secret)
-OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sample-web https://rp.example.test/callback'
+OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register yaji yaji-web https://rp.example.test/api/auth/oidc/callback'
+make admin ARGS='grant yaji 00000000-0000-4000-8000-000000000001'
 ```
 
 | `oiam-admin` 参数 | 操作 |
@@ -49,10 +56,10 @@ OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sa
 | `migrate` | 旧库先核对 issuer，再应用内嵌迁移并校验密钥。所有管理命令都会先执行此步骤 |
 | `register APP CLIENT CALLBACK` | 登记静态机密客户端，允许重复登记或增加精确 HTTPS 回调。回调不带查询、片段或通配符，不覆盖原密钥 |
 | `grant APP UUID`、`remove-grant APP UUID` | 授予或撤去应用访问权。重新授权不会恢复先前的码和访问令牌 |
-| `disable UUID`、`enable UUID` | 停用或重新启用主体，改变安全版本。停用撤销全部关联会话 |
+| `disable UUID`、`enable UUID` | 本地停用或启用主体并推进准入策略版本。停用撤销关联平台会话，上游主体版本只由并蒂莲决定 |
 | `revoke-session SID` | 撤销指定平台会话 |
 | `rotate` | 轮换 OIDC 签名密钥，旧公钥继续发布 10 分钟 |
-| `cleanup` | 清理过期授权请求、访问令牌、会话和已结束验证期的旧公钥 |
+| `cleanup` | 清理过期授权请求、访问令牌、会话、确认幂等记录和已结束验证期的旧公钥 |
 
 独立运行时使用 `make build` 产生的 `bin/oiamd` 和 `bin/oiam-admin`。仅连接专属 oiam 数据库。启动和运维命令会写入数据库，需要建表及迁移权限。
 
@@ -67,12 +74,16 @@ OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sa
 | `OIAM_DEV_PG_PORT` | 只供本地 Compose 使用，默认回环端口 15439 |
 | `OIAM_TEST_DATABASE_URL` | 仅供直接执行 Go 集成测试时指向专用回环库 `oiam_test`，`make integration` 自动配置 |
 
-### 从迁移 003 升级
+M2 的七个服务端配置项详见[接入配置](docs/m2.md#oiam-配置)。全部省略时关闭内部监听、远端登录及事件工作进程。只配置一部分会阻止启动。
+
+### 从 M1 升级
 
 先停止旧进程，保留数据库和配套主密钥的备份，再用同一 issuer 启动新版或执行 `oiam-admin migrate`。旧程序会拒绝未知迁移，回退须使用匹配迁移版本的程序与数据，并先核对撤销状态。
 
 - 004 将现存会话的来源引用摘要写入独立表。清理会话后仍保留摘要，防止重复使用同一次登录。升级前已经清理的引用无法从旧库还原。
 - 005 将已绑定 issuer 的旧库视为已初始化。若当前签名密钥缺失，服务和管理命令均会停止，需核对并恢复原密钥数据。只有新安装可以创建第一把密钥。
+- **006 使 M1 的会话、授权请求、授权码和访问令牌失效，用户需要重新登录。** 旧摘要不能还原为可回查的来源引用。保留来源摘要、issuer、签名密钥、客户端、准入、停用状态与审计。新增主体状态、策略版本、登录映射、确认幂等表和一次性完成码摘要。
+- 007 增加事件收件表和持久任务表。备份恢复须核对来源引用摘要、主体版本、准入版本及其序列、受阻主体、撤销记录和未完成任务。详见[恢复步骤](docs/m2.md#事件与恢复)。
 
 签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
 
@@ -82,7 +93,8 @@ OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sa
 | --- | --- |
 | `GET /.well-known/openid-configuration`、`GET /keys` | 固定 issuer、受限发现元数据和 RS256 公钥 |
 | `GET` 或 `POST /authorize` | 登记客户端，精确回调，仅 `openid`、`code`、query、PKCE S256，必填 `state` 与 `nonce` |
-| `GET /login`、`GET /authorize/callback` | 登录来源确认与浏览器绑定的授权恢复 |
+| `GET /login`、`GET /authorize/callback` | 转至并蒂莲固定同源页，恢复后向已登记回调发码 |
+| `GET`、`POST /login/resume` | 清除片段、同源提交、校验原浏览器 Cookie 并原子消费完成码 |
 | `POST /oauth/token` | `client_secret_basic`、表单、原回调及 verifier，签发 ID Token 与不透明访问令牌 |
 | `GET` 或 `POST /userinfo` | 仅接受 Authorization Bearer，返回 `sub` 与 `platform_sid` |
 | `POST /revoke` | 机密客户端以 Basic 认证撤销自己的访问令牌 |
