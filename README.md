@@ -1,58 +1,92 @@
 # oiam
 
-oiam 是并蒂莲（ai-cloud）和雅集（yaji）的统一身份服务。目标是让用户沿用已有账号登录并蒂莲，点击作品链接即可进入雅集，也能在聊天里直接查询自己的作品。
+oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平台身份。当前完成 **M1 持久化 OIDC 服务端**。服务可独立启动，在 PostgreSQL 16 中保存应用登记、授权事务、平台会话、撤销状态、签名密钥和审计记录。
 
-**当前阶段为 M0 工程初始化。** 可运行的服务只提供进程和数据库健康检查。OIDC 授权码流程已在隔离测试中跑通，正式登录、跨服务委托和撤销仍在[路线图](docs/roadmap.md)中。请勿将当前服务作为生产身份提供方。
+**完整登录目前只在隔离测试中运行。** `oiamd` 不含模拟账号和测试登录开关。真实登录来源将在 M2 接入，当前访问 `/login` 返回 503。服务就绪表示进程能访问数据库，不代表已经接通用户目录。请勿用于生产登录。
 
-[架构与信任边界](docs/architecture.md) · [里程碑与验收](docs/roadmap.md) · [依赖版本](go.mod)
+[架构与实施决策](docs/architecture.md) · [跨服务契约 v1](contracts/README.md) · [路线图与回退](docs/roadmap.md) · [依赖版本](go.mod)
 
-## 本地运行
+## 运行和验证
 
-需要 Go 1.27、Make、OpenSSL、Docker 和支持 `up --wait` 的 Docker Compose v2 或更高版本。运行竞态测试还需要可用的 C 编译器。
+需要 Go 1.27、Make、支持 `req -addext` 的 OpenSSL、Docker 和支持 `up --wait` 的 Docker Compose。竞态测试需要可用的 C 编译器。
 
 ```sh
-git clone https://github.com/zivenyang/oiam.git
-cd oiam
+make integration
 make dev
 ```
 
-`make dev` 在本机编译并启动 `oiamd`，通过 Compose 创建独立的 PostgreSQL 16 开发库。首次启动会生成只供本地使用的随机密码，保存在 Git 忽略的 `.local/pg-password`。请将它与开发卷一起保留。
+`make integration` 通过 Docker 创建独立 PostgreSQL 16，使用随机回环端口和随机密码。测试按临时 schema 隔离，退出时移除容器和匿名卷。测试中的 CoreOS 客户端通过本地 TLS 完成发现、登录、换码、验签和 UserInfo，并验证并发、重启、失效和密钥轮换。仅使用合成身份，测试不会跟随跳转访问外部站点。
 
-在另一个终端检查服务。
+`make dev` 构建两条命令，启动持久化的 Compose 开发库，自动迁移并在前台启动 HTTPS 服务。第一次运行会在 Git 忽略的 `.local/` 下生成开发库密码、主密钥和回环证书。另开终端检查服务。
 
 ```sh
-curl -i http://127.0.0.1:18090/livez
-curl -i http://127.0.0.1:18090/readyz
+base=https://127.0.0.1:18090
+curl --cacert .local/dev-cert.pem -i "$base/livez"
+curl --cacert .local/dev-cert.pem -i "$base/readyz"
+curl --cacert .local/dev-cert.pem "$base/.well-known/openid-configuration"
+curl --cacert .local/dev-cert.pem "$base/keys"
 ```
 
-| 接口 | 正常 | 数据库不可用 |
+| 端点 | 正常 | 数据库不可用 |
 | --- | --- | --- |
 | `GET /livez` | 204 | 204 |
 | `GET /readyz` | 204 | 503 |
 
-在前台按 Ctrl+C 停止服务，然后运行 `make db-down` 停止开发数据库并保留数据卷。端口冲突时可以用 `OIAM_LISTEN_ADDR=127.0.0.1:18091 OIAM_DEV_PG_PORT=15440 make dev`。
+按 Ctrl+C 停止服务，`make db-down` 停库并保留卷。将 `.local/pg-password` 和 `.local/master-key` 与对应开发卷一起保留，限制其访问权限。首次初始化前可用 `OIAM_LISTEN_ADDR=127.0.0.1:18091 OIAM_DEV_PG_PORT=15440 make dev` 选择其他端口。开发 issuer 取自 HTTPS 监听地址，之后在同一数据库上必须保持一致，管理命令也使用相同变量。
 
-## 配置和检查
+## 管理与配置
 
-| 环境变量 | 适用范围 | 默认行为 |
-| --- | --- | --- |
-| `OIAM_LISTEN_ADDR` | 服务监听地址 | `127.0.0.1:18090` |
-| `OIAM_DEV_PG_PORT` | 本地 Compose 端口 | `127.0.0.1` 上的 `15439` |
-| `OIAM_DATABASE_URL` | 独立运行 `bin/oiamd` 时必填 | `make dev` 自动使用本地开发库 |
-
-已有独立测试库时，运行 `make build`，通过环境变量注入 `OIAM_DATABASE_URL` 后启动 `./bin/oiamd`。请勿使用并蒂莲或雅集的业务库。当前就绪检查只执行连接探测，不创建或修改业务表。
+`make admin` 操作同一个本地开发库。首次登记客户端前，用仅当前用户可读的文件保存独立的高熵随机密钥。下面的回调是保留示例地址。
 
 ```sh
-make check    # 格式、依赖、go vet、竞态测试和本机构建
-make cross    # 生成 bin/oiamd-linux-amd64 和 bin/oiamd-linux-arm64
+make admin ARGS=migrate
+(umask 077 && set -C && openssl rand -hex 32 > .local/client-secret)
+OIAM_CLIENT_SECRET_FILE=.local/client-secret make admin ARGS='register sample sample-web https://rp.example.test/callback'
 ```
 
-上述检查不依赖正在运行的数据库。CI 对主分支推送和拉取请求执行相同检查。
+| `oiam-admin` 参数 | 操作 |
+| --- | --- |
+| `migrate` | 应用内嵌迁移，校验 issuer 和密钥。所有管理命令都会先执行此步骤 |
+| `register APP CLIENT CALLBACK` | 登记静态机密客户端，允许重复登记或增加精确 HTTPS 回调。回调不带查询、片段或通配符，不覆盖原密钥 |
+| `grant APP UUID`、`remove-grant APP UUID` | 授予或撤去应用访问权。重新授权不会恢复先前的码和访问令牌 |
+| `disable UUID`、`enable UUID` | 停用或重新启用主体，改变安全版本。停用撤销全部关联会话 |
+| `revoke-session SID` | 撤销指定平台会话 |
+| `rotate` | 轮换 OIDC 签名密钥，旧公钥继续发布 10 分钟 |
+| `cleanup` | 清理过期授权请求、访问令牌、会话和已结束验证期的旧公钥 |
 
-## 代码入口
+独立运行时使用 `make build` 产生的 `bin/oiamd` 和 `bin/oiam-admin`。仅连接专属 oiam 数据库。启动和运维命令会写入数据库，需要建表及迁移权限。
 
-- [cmd/oiamd](cmd/oiamd/main.go) 负责配置读取、HTTP 服务与优雅退出。
-- [internal/health](internal/health/handler.go) 将进程存活与 PostgreSQL 就绪分开判断。
-- [internal/oidcop](internal/oidcop/interop_test.go) 使用 ZITADEL 的 Go 协议库和 CoreOS 客户端，在临时 TLS 服务中验证 PKCE S256、授权回调、签名、用户 UUID 和 `platform_sid`。上游示例存储只参与测试。
+| 环境变量 | 约定 |
+| --- | --- |
+| `OIAM_DATABASE_URL` | 必填的 PostgreSQL 连接配置，通过部署环境注入 |
+| `OIAM_ISSUER` | 固定 HTTPS origin，小写规范主机名，省略默认端口，无路径、尾斜杠、查询或片段 |
+| `OIAM_MASTER_KEY_FILE` | 必填，32 字节安全随机数编码为 64 位十六进制，文件权限 0600 或更严格 |
+| `OIAM_TLS_CERT_FILE`、`OIAM_TLS_KEY_FILE` | 服务端必填，PEM 证书与私钥。证书须有效且覆盖 issuer 主机 |
+| `OIAM_LISTEN_ADDR` | 服务默认监听 `127.0.0.1:18090`，对外 Host 须对应 issuer |
+| `OIAM_CLIENT_SECRET_FILE` | 仅登记时需要，32 至 256 个随机 URL 非保留字符，文件权限同主密钥 |
+| `OIAM_DEV_PG_PORT` | 只供本地 Compose 使用，默认回环端口 15439 |
+| `OIAM_TEST_DATABASE_URL` | 仅供直接执行 Go 集成测试时指向专用回环库 `oiam_test`，`make integration` 自动配置 |
 
-首版由并蒂莲保留密码、LDAP、UniGate 登录与账号绑定。oiam 提供身份和委托，雅集独立校验作品权限。生产接入前需完成真实会话、数据库并发、撤销和回退验收。
+签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
+
+## 协议范围与检查
+
+| 方法和路径 | 能力 |
+| --- | --- |
+| `GET /.well-known/openid-configuration`、`GET /keys` | 固定 issuer、受限发现元数据和 RS256 公钥 |
+| `GET /authorize` | 登记客户端，精确回调，仅 `openid`、`code`、query、PKCE S256，必填 `state` 与 `nonce` |
+| `GET /login`、`GET /authorize/callback` | 登录来源确认与浏览器绑定的授权恢复 |
+| `POST /oauth/token` | `client_secret_basic`、表单、原回调及 verifier，签发 ID Token 与不透明访问令牌 |
+| `GET` 或 `POST /userinfo` | 仅接受 Authorization Bearer，返回 `sub` 与 `platform_sid` |
+| `POST /revoke` | 机密客户端以 Basic 认证撤销自己的访问令牌 |
+| `POST /logout` | oiam 本域退出，要求同源 Origin 与退出 Cookie，返回 204。未实现 RP-Initiated Logout |
+
+不提供动态注册、隐式、密码、设备、刷新、令牌内省或后台委托。OIDC ID Token 仅用于登录验证，禁止当作 API 或 MCP 令牌。尚未执行 OpenID Foundation 一致性认证。
+
+```sh
+make check        # gofmt、依赖、go vet、竞态测试及本机构建
+make cross        # 两条命令的 Linux amd64、arm64 纯 Go 构建
+make integration  # 全新 PostgreSQL 上执行完整竞态测试
+```
+
+未设置专用测试库时，`make check` 会跳过 PostgreSQL 用例。GitHub Actions 对主分支推送与拉取请求执行上面三项检查。
