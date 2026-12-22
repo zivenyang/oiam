@@ -28,6 +28,7 @@ import (
 	"github.com/zivenyang/oiam/internal/dbtest"
 	"github.com/zivenyang/oiam/internal/platform"
 	"github.com/zivenyang/oiam/internal/v1"
+	"github.com/zivenyang/oiam/internal/v2"
 	"golang.org/x/oauth2"
 )
 
@@ -53,6 +54,10 @@ type m2Stack struct {
 	unavailable                  atomic.Bool
 	delivered                    chan v1.Event
 	sensitive                    []string
+	gateway                      *http.Client
+	capability                   atomic.Bool
+	beforeReply                  atomic.Pointer[func()]
+	stop                         func()
 }
 
 func mustM2(t *testing.T, err error) {
@@ -83,6 +88,9 @@ func (f *m2Stack) status(w http.ResponseWriter, r *http.Request) {
 			s = v1.Session{}
 		}
 		s.CheckedAt = now
+		if fn := f.beforeReply.Swap(nil); fn != nil {
+			(*fn)()
+		}
 		json.NewEncoder(w).Encode(s)
 	case "/internal/v1/subject-status":
 		s := v1.Subject{CheckedAt: now}
@@ -96,6 +104,15 @@ func (f *m2Stack) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *m2Stack) receive(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == v2.CapabilityPath && f.capability.Load() {
+		var in v2.Capability
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in != (v2.Capability{Iss: f.issuer, ClientID: v1.DelegationClient, Resource: rpOrigin + "/mcp", Profile: v2.Profile}) {
+			w.WriteHeader(403)
+			return
+		}
+		json.NewEncoder(w).Encode(in)
+		return
+	}
 	var event v1.Event
 	if r.URL.Path != eventsPath || json.NewDecoder(r.Body).Decode(&event) != nil || !event.Valid(false) {
 		w.WriteHeader(400)
@@ -111,12 +128,21 @@ func (f *m2Stack) receive(w http.ResponseWriter, r *http.Request) {
 
 func newM2Stack(t *testing.T, relayOrigin, rpCallback string) *m2Stack {
 	t.Helper()
+	return newStack(t, relayOrigin, rpCallback, "")
+}
+
+func newStack(t *testing.T, relayOrigin, rpCallback, origin string) *m2Stack {
+	t.Helper()
+	t.Setenv("OIAM_DELEGATION_ORIGIN", origin)
 	pool := dbtest.Empty(t)
 	f := &m2Stack{store: platform.Store{Pool: pool}, delivered: make(chan v1.Event, 16)}
 	dsn, err := url.Parse(os.Getenv("OIAM_TEST_DATABASE_URL"))
 	mustM2(t, err)
 	q := dsn.Query()
 	q.Set("search_path", pool.Config().ConnConfig.RuntimeParams["search_path"])
+	if origin != "" {
+		q.Set("application_name", "oiam_m3_fixture")
+	}
 	dsn.RawQuery = q.Encode()
 	t.Setenv("OIAM_DATABASE_URL", dsn.String())
 
@@ -159,6 +185,11 @@ func newM2Stack(t *testing.T, relayOrigin, rpCallback string) *m2Stack {
 	var cloudURL, yajiURL string
 	f.cloud, cloudURL = peer("ai-cloud-auth", f.status)
 	f.yaji, yajiURL = peer("yaji", f.receive)
+	if origin != "" {
+		cert, err := tls.LoadX509KeyPair(file("ai-cloud-yaji.pem"), file("ai-cloud-yaji-key.pem"))
+		mustM2(t, err)
+		f.gateway = m2Client(t, &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: ca})
+	}
 	f.public = m2Client(t, &tls.Config{RootCAs: roots("public-ca.pem")})
 	jar, err := cookiejar.New(nil)
 	mustM2(t, err)
@@ -172,6 +203,7 @@ func newM2Stack(t *testing.T, relayOrigin, rpCallback string) *m2Stack {
 	}
 	public, internal := addr(), addr()
 	f.issuer = "https://" + public.Addr().String()
+	f.capability.Store(origin != "")
 	f.internal = "https://" + internal.Addr().String()
 	for key, val := range map[string]string{
 		"ISSUER": f.issuer, "LISTEN_ADDR": public.Addr().String(),
@@ -192,17 +224,33 @@ func newM2Stack(t *testing.T, relayOrigin, rpCallback string) *m2Stack {
 			f.checkPrivacy(t, logs.String())
 		}
 	})
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
 	mustM2(t, public.Close())
 	mustM2(t, internal.Close())
+	f.start(t)
+	f.ctx = oidc.ClientContext(t.Context(), f.public)
+	f.provider, err = oidc.NewProvider(f.ctx, f.issuer)
+	mustM2(t, err)
+	secret := strings.TrimSpace(string(read("client-secret")))
+	f.sensitive = []string{secret, strings.TrimSpace(string(read("master-key"))), rpCallback}
+	mustM2(t, f.store.Register(f.ctx, "yaji", "yaji-web", rpCallback, secret))
+	mustM2(t, f.store.Grant(f.ctx, "yaji", pilot))
+	f.auth = oauth2.Config{ClientID: "yaji-web", ClientSecret: secret, RedirectURL: rpCallback, Endpoint: f.provider.Endpoint(), Scopes: []string{"openid"}}
+	f.auth.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
+	return f
+}
+
+func (f *m2Stack) start(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
 	go func() { done <- run(ctx); close(done) }()
-	t.Cleanup(func() {
+	f.stop = func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("daemon failed (%T)", err)
 		}
-	})
+	}
+	t.Cleanup(f.stop)
 	deadline := time.After(15 * time.Second)
 ready:
 	for {
@@ -220,16 +268,6 @@ ready:
 			}
 		}
 	}
-	f.ctx = oidc.ClientContext(t.Context(), f.public)
-	f.provider, err = oidc.NewProvider(f.ctx, f.issuer)
-	mustM2(t, err)
-	secret := strings.TrimSpace(string(read("client-secret")))
-	f.sensitive = []string{secret, strings.TrimSpace(string(read("master-key"))), rpCallback}
-	mustM2(t, f.store.Register(f.ctx, "yaji", "yaji-web", rpCallback, secret))
-	mustM2(t, f.store.Grant(f.ctx, "yaji", pilot))
-	f.auth = oauth2.Config{ClientID: "yaji-web", ClientSecret: secret, RedirectURL: rpCallback, Endpoint: f.provider.Endpoint(), Scopes: []string{"openid"}}
-	f.auth.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
-	return f
 }
 
 func (f *m2Stack) checkPrivacy(t *testing.T, logs string) {
@@ -237,7 +275,7 @@ func (f *m2Stack) checkPrivacy(t *testing.T, logs string) {
 	defer cancel()
 	var audit string
 	mustM2(t, f.store.Pool.QueryRow(ctx, "SELECT json_agg(e)::text FROM audit_events e").Scan(&audit))
-	if !strings.Contains(audit, "token.issued") {
+	if f.gateway == nil && !strings.Contains(audit, "token.issued") {
 		t.Fatal("missing issuance audit")
 	}
 	for _, s := range f.sensitive {
@@ -283,12 +321,18 @@ func (f *m2Stack) post(t *testing.T, client *http.Client, path, key string, in, 
 		req.Header.Set("Idempotency-Key", key)
 	}
 	res, data := m2Request(t, client, req, want)
+	if len(res.Cookies()) != 0 {
+		t.Fatal("internal endpoint set a cookie")
+	}
 	if res.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("internal response cacheable")
 	}
 	if want != 200 {
 		var problem map[string]string
 		mustM2(t, json.Unmarshal(data, &problem))
+		if out != nil {
+			mustM2(t, json.Unmarshal(data, out))
+		}
 		if len(problem) != 2 || problem["request_id"] != requestID || problem["error"] == "" {
 			t.Fatal("invalid internal error envelope")
 		}

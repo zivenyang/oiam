@@ -1,0 +1,85 @@
+postgres:16-alpine sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+rustfs/rustfs:1.0.7 sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+user-env:latest sha256:47b79e428e880d472787e26ab618203a7363ba1f75255696e718b26de0fe8220
+oiam 5fe8d6e10ea3c24e479224c7d6a77c53d51afa6b
+source (excluding docs/ and .env*) f6e3b8f5dd02a2496d39f9054f7cc9cc1ad8039b26af83a079ae16d1cebd5f4b
+ai-cloud 6f4c2879d716ebdf65c914092e2b578a25ec05d8
+source (excluding docs/ and .env*) 1e068b20f9d13b4531fc194688dba179b73749e580c6a260bc8c83d64288c5f8
+yaji 423ce1c7ed5a1db61ff6d2fb6e5f4930b133d66b
+source (excluding docs/ and .env*) f84986204d81b82c5714b90bfe137ab3c9a1d3b7ed3fd2b58085521d935d00d2
+cabb311e9145f8d954599451b06eef74aafce6d48d92e64cdd4d90b76db3b833  oiam/contracts/README.md
+5d17f68fab13452584e6b62accb9ba7747e7983dc1c669c356d1be35332af8d1  oiam/contracts/m3.json
+READY PostgreSQL 16 x 3 databases, RustFS 1.0.7, tmpfs
+M3 | PASS callback, four internal URI identities, separate OIDC, delegation and two gateway keys
+M3 | PASS 044 / 010 / 0041, delegated_read, web SSO, fixed resource, dual CA, pilot-0
+M3 | START WebSocket: 我在雅集有哪些作品？ users=0 Web=0 bindings=0
+M3 | PASS Agent yaji_lookup -> real gateway -> oiam -> Yaji: empty items, users=1 Web=0 OAuth=0
+M3 | PASS new chat turn: owner private card, no title or body, MCP first then Web matches
+M3 | PASS detach/reconnect, secondary device, finished turn, automation denied
+M3 | PASS normal one-minute login caps MCP token; real-time expiry watch started
+M3 | PASS webfirst first use: 0 -> 1 member, exactly one platform SID, other private work hidden
+M3 | PASS parallel first use: 0 -> 1 member, exactly one platform SID, other private work hidden
+M3 | PASS same display name, two independent subjects, private work invisible to namesake
+M3 | PASS private pagination 10+1, local title filter, used and previous-turn cursors denied
+M3 | PASS idempotency 200/409, 4 concurrent exchanges exactly 1 success, both proof types individually single-use
+M3 | PASS five discovery profiles, only whoami/list_my_works; 7 invalid or non-read calls denied, Web API 401, business, read and label counts unchanged
+M3 | PASS oiam signing rotation: pending proof and new chat both work
+M3 | PASS gateway JWKS overlap and signer switch, spent proof stays spent across Yaji restart
+M3 | PASS local logout retains MCP; independent revocation covers two devices, Web retained, no legacy binding path, unused grant and pending assertion stay denied
+M3 | PASS cloud switch: Web + MCP revoked on A, Web + MCP remain active on B
+M3 | PASS app removal + regrant: stale Web and delegated tokens denied, fresh access maps to original member
+M3 | PASS administrator suspension and restoration propagated; old session and MCP denied, new login uses same member
+M3 | PASS loopback LDAP bind + UniGate PKCE/callback/handoff: one UUID, one member, two Web+MCP sessions, private 404
+M3 | PASS bound LDAP and UniGate signed in again: same UUID and member, four distinct login sessions, each matching Web and MCP
+M3 | Chrome PASS market homepage click opens OIDC, original link unchanged
+M3 | Chrome PASS M2 Web SSO without second login or consent
+M3 | Chrome PASS Yaji local logout
+M3 | Chrome PASS M2 Web SSO without second login or consent
+M3 | Chrome PASS Yaji logout retains cloud login and original member
+M3 | Chrome PASS market homepage click opens OIDC, original link unchanged
+M3 | Chrome PASS M2 Web SSO without second login or consent
+M3 | Chrome PASS two devices, one Web member
+M3 | Chrome PASS isolated third-party DCR
+M3 | Chrome PASS Yaji local logout
+M3 | Chrome PASS OAuth preserves client, state, PKCE, scope and resource through OIDC and waits for consent
+M3 | Chrome PASS one callback with original state
+M3 | Chrome PASS no code on rejection
+M3 | Chrome PASS Yaji local logout
+M3 | Chrome PASS OAuth preserves client, state, PKCE, scope and resource through OIDC and waits for consent
+M3 | Chrome PASS one callback with original state
+M3 | Chrome PASS one code on approval
+M3 | Chrome PASS independent OAuth code exchange with read scope
+M3 | Chrome PASS MCP initialized
+M3 | Chrome PASS third-party read tools
+M3 | Chrome PASS third-party MCP and Web agree on member, resource and scope
+M3 | Chrome PASS device A Web session valid before logout
+M3 | Chrome PASS console logout invalidates device A only
+M3 | Chrome PASS independent OAuth remains active after device logout
+M3 | Chrome PASS independent refresh rotates
+M3 | Chrome PASS refreshed identity verified
+M3 | Chrome PASS client revocation invalidates the access family
+M3 | Chrome PASS original member retained pending decision
+M3 | Chrome PASS switch 取消
+M3 | Chrome PASS original member retained pending decision
+M3 | Chrome PASS switch 切换账号
+M3 | PASS offline independent login, profile, create/read chat and list shares
+M3 | PASS isolated user-env file POST/GET 200, binary content identical
+M3 | PASS oiamd outage: query 503, durable retry, delivery drained, receiver revoked Web and MCP before next read
+M3 | PASS offline independent login, profile, create/read chat and list shares
+M3 | PASS isolated user-env file POST/GET 200, binary content identical
+M3 | PASS yajid outage: query 503, durable retry, delivery drained, receiver revoked Web and MCP before next read
+M3 | PASS actual expiry: short token 401, expired user assertion denied, unexpired 300s token still usable after 60s
+M3 | PASS oauth flag, Yaji disabled + stale caller, oiam disabled; no grant, Web retained
+M3 | PASS re-enable after 63s, old access denied, fresh chat succeeds, Web unchanged
+M3 | PASS delivered=6, oiam inbox=6, Yaji inbox=6, outstanding/blocked/reconcile/duplicate groups=0
+PASS joint suite
+postgres (PostgreSQL) 14.17 (Homebrew)
+PASS ai-cloud old 3310f2a2 033
+PASS ai-cloud base 36ec7f96 043
+PASS ai-cloud C ce95732d 044
+PASS ai-cloud M2 6f4c2879 044
+PASS ai-cloud I M3 044
+PASS ai-cloud rollback-M2 6f4c2879 044
+PASS ai-cloud rollback ce95732d 044
+PASS ai-cloud reapply M3 044
+PASS data preserved, two undelivered event IDs stable, revoked logins refused, compatibility login retained

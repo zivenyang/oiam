@@ -1,8 +1,8 @@
-# 跨服务身份契约 v1
+# 跨服务身份契约 v1 与 M3 委托核验 v2
 
 [架构与信任边界](../docs/architecture.md) · [实施阶段与回退](../docs/roadmap.md)
 
-M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。三服务联合验收另行进行。委托与受控写入仍为后续约定。[可执行的报文示例](m2.json)使用虚构数据，时间仅用于离线检查。
+M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。M3 增加只读委托，受控写入留待 M4。[可执行的报文示例](m2.json)使用虚构数据，时间仅用于离线检查。
 
 | 阶段 | 调用方 → 接收方 | 接口 | 结果 |
 | --- | --- | --- | --- |
@@ -14,6 +14,8 @@ M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。三服
 | M2 起，M4 联合验收 | 并蒂莲认证后端 → oiam → 雅集后端 | 两跳各自 `POST /internal/v1/identity-events` | 登录退出、换号、主体停用、删除、改密和恢复 |
 | M3 查询，M4 受控写入 | 并蒂莲雅集网关 → oiam | `POST /internal/v1/delegations` | 一次性用户委托断言 |
 | M3 | 并蒂莲雅集网关 → 雅集 OAuth Server | `POST /oauth/token` 新增 RFC 7523 授权类型 | 只签发本实例 MCP 访问令牌 |
+| M3 | oiam → 雅集后端 | `POST /internal/v2/delegation-capabilities` | 签发前确认支持只读委托与逐次回查 |
+| M3 | 雅集后端 → oiam | `POST /internal/v2/delegation-jwks`、`POST /internal/v2/access-status` | 仅委托公钥、兑换与逐次使用回查 |
 
 ## M2 联调约定
 
@@ -34,7 +36,7 @@ M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。三服
 
 **身份。** 每个环境固定一个 HTTPS `iss`，逐字比较。`sub` 为并蒂莲完成账号解析后的原用户 UUID（小写、带连字符、非零）。绑定操作不换号。同名、邮箱相同、目录 DN 相同都不能触发平台合并。雅集用 `(iss, sub)` 唯一约束和同一开户事务处理 Web 与 MCP 并发首用，默认普通成员，冲突时读回已有行。作者标识、角色、封禁和审批均由雅集维护。
 
-**三种引用。** `login_sid` 指并蒂莲的一次登录，来自后端核实过的会话。`platform_sid` 是 oiam 为该登录关联的不透明平台会话引用，Web 与 MCP 首次接入时按来源和登录会话唯一创建。雅集再维护本域会话。各引用不能单独用于认证。禁止用 OIDC 库的 `sid`、聊天 ID 或 Agent 运行令牌替代。每次新登录必须生成新的高熵 `login_sid`，同一环境内永久不复用。重复确认只能缩短平台会话期限。退出、过期或撤销后，即使来源返回更晚的到期时间，也必须重新登录并取得新引用。
+**三种引用。** `login_sid` 指并蒂莲的一次登录，来自后端核实过的会话。`platform_sid` 是 oiam 为该登录关联的不透明平台会话引用，Web 与 MCP 首次接入时按来源和登录会话唯一创建。雅集再维护本域会话。各引用不能单独用于认证。禁止用 OIDC 库的 `sid`、聊天 ID 或 Agent 运行令牌替代。每次新登录必须生成新的高熵 `login_sid`，同一环境内永久不复用。重复确认只能缩短平台会话期限。即使应用准入已撤去或在回查期间变更，对已有精确匹配的登录也须保留权威回查给出的更短期限，继续拒绝失效的授权。退出、过期或撤销后，即使来源返回更晚的到期时间，也必须重新登录并取得新引用。
 
 M1 只保存来源会话引用的摘要。M2 由并蒂莲生成稳定、可回查且不具登录能力的 `login_sid`，在 oiam 持久关联该引用以支持反向核验。不得保存原 JWT、上游 Cookie 或目录令牌。并蒂莲的安全版本映射到 oiam 登录身份的 `SecurityVersion`。跨服务的策略版本和事件记录由迁移 006、007 引入，迁移 008 补充快照入队标记与对账任务修订号。
 
@@ -80,9 +82,9 @@ v1 联调默认总超时为并蒂莲状态回查 1 秒，应用状态核验、�
 | `access-status` | `{iss, sub, application_id, mode, platform_sid?, subject_version?, policy_version?}` | `{active, iss, sub, application_id, mode, platform_sid?, expires_at?, subject_version, policy_version, checked_at}` |
 
 - 并蒂莲的 `method` 为本次实际登录方式 `local`、`ldap` 或 `unigate`，`auth_time` 为认证时间。`status` 取 `active`、`suspended`、`deleted`。停用与删除返回同一主体响应结构，`active=false`。不存在的主体和无效登录统一返回 `{active:false, checked_at}`。
-- oiam 只接受调用方获准的 `application_id`，先核实 issuer、主体、应用和版本。`mode=session` 强制请求和有效响应包含 `platform_sid`，对照本地映射回查并蒂莲登录，核实同一主体，返回各层最早的 `expires_at`。Web 和内置 MCP 始终使用此模式。`mode=subject` 只供独立第三方授权的状态检查与对账，禁止提供会话字段，仅回查主体，不能据此建立登录或委托。
-- 首次 Web 验证从有效响应取得版本。之后携带已存版本，委托兑换携带断言版本。不一致或拒绝时返回 `{active:false, checked_at}`，不得用此次结果更新旧授权版本。对账按不带旧版本的新查询获取权威状态，不恢复旧授权。
-- 登录、授权码或断言兑换、签发、写入、敏感下载及传输票据消费实时核验。普通私有读取最多沿用最近一次成功权威核验后 60 秒，且不得超过凭据或会话期限。各层沿用最早的 `checked_at`，命中缓存不续时。收到撤销立即失效。该时限从并蒂莲或 oiam 已知变化时起算，外部目录另需通知或定期核对。
+- oiam 只接受调用方获准的 `application_id`，先核实 issuer、主体、应用和版本。`mode=session` 强制请求和有效响应包含 `platform_sid`，对照本地映射回查并蒂莲登录，核实同一主体，返回各层最早的 `expires_at`。Web 使用此模式。内置 MCP 也必须核实会话，并强制使用下文 v2 委托专用回查。`mode=subject` 只供独立第三方授权的状态检查与对账，禁止提供会话字段，仅回查主体，不能据此建立登录或委托。
+- 首次 Web 验证从有效响应取得版本。之后携带已存版本。不一致或拒绝时返回 `{active:false, checked_at}`，不得用此次结果更新旧授权版本。对账按不带旧版本的新查询获取权威状态，不恢复旧授权。
+- 登录、授权码或断言兑换、签发、写入、敏感下载及传输票据消费实时核验。除下文强制逐次回查的内置委托外，普通私有读取最多沿用最近一次成功权威核验后 60 秒，且不得超过凭据或会话期限。各层沿用最早的 `checked_at`，命中缓存不续时。收到撤销立即失效。该时限从并蒂莲或 oiam 已知变化时起算，外部目录另需通知或定期核对。
 
 ## 撤销与主体变更
 
@@ -102,6 +104,14 @@ v1 联调默认总超时为并蒂莲状态回查 1 秒，应用状态核验、�
 
 ## 内置 MCP 委托
 
+### 静态登记与版本
+
+[共享正反例](m3.json)使用与 M2 相同的合成身份和时钟。JWT 以头和声明展开，两处同名占位符在运行时替换为对应紧凑签名串。在本仓库运行 `go test ./internal/bridge -run TestM3Examples` 检查报文。反例用 patch 顶层覆盖（null 表示删除）替换同名样例字段，其他字段不变。`inactive` 表示 HTTP 200 的否定状态，对应顶层同名对象。`headers` 用于申请，其余内部请求仅需 `Content-Type` 和独立的 `X-Request-ID`。内部 v2 沿用 v1 的独立监听、mTLS、POST、JSON、请求号、错误格式、不可缓存与预算。M3 新请求对象字段集合封闭，禁止多余、重复、大小写变种和 null。
+
+- 一个环境只登记一个雅集公开 HTTPS origin，固定 issuer、内部三端 origin、独立内部 CA。网关唯一 URI SAN 为 `spiffe://oiam.local/ai-cloud-yaji`，沿用双 EKU，仅可申请委托。认证后端仍为 `ai-cloud-auth`。固定 `application_id=yaji`、`client_id=ai-cloud-yaji`、`purpose=read`、`scope=yaji:read`，按公开 origin 拼接两个精确地址，禁止重定向、别名、查询、片段和尾斜杠。雅集只对该静态机密客户端启用此 grant 与 private_key_jwt，禁止其参与注册、刷新、授权码或同意流程。oiam 只登记网页客户端 `yaji-web`。
+- M2 的 v1 状态、事件、OIDC 及第三方明确同意不变。v1 新增原约定的申请，JWT 与申请成功字段不变。新强制语义由 v2 独立承载。每次申请先由 oiam 以自身证书向雅集发送 `POST /internal/v2/delegation-capabilities`，正文 `{iss,client_id,resource,profile}`。仅已配置该 issuer、客户端、公钥信任和资源，并启用本文**全部**兑换、每次核验、隔离及工具限制的雅集可精确回显四字段，`profile=yaji-read-v2`。无用户字段，不递归调用 oiam，禁缓存，1 秒内完成。未启用返回 403，缺失、超时、响应不符或非 200 时 oiam 返回 503 且不签发。并蒂莲状态回查仍用 v1。
+- 先部署支持 v2 的 oiam 和雅集接收方，再开启雅集和 oiam 委托，最后切网关。无 v2、未知模式、缺必要字段、无登记或回查失败均拒绝，禁止退到 v1、旧绑定、第三方授权或发起浏览器跳转。不同授权族在雅集持久区分，由可信签发路径决定，不能由请求者选择。回退时先停网关与雅集委托，作废存量内置令牌。旧版不得将其识别为第三方令牌。
+
 ### 申请
 
 网关向 oiam 的 `POST /internal/v1/delegations` 提交下列对象。示例使用保留域名和合成引用。
@@ -119,7 +129,7 @@ v1 联调默认总超时为并蒂莲状态回查 1 秒，应用状态核验、�
 }
 ```
 
-网关从已认证连接与当前互动推导上下文。禁止传任意主体、选择最近活跃会话、接受定时任务或管理员代看。oiam 按服务身份匹配预登记的目标实例、客户端、资源、权限和用途，回查 `session-status`，核实准入并关联平台会话。M3 只接受示例中的只读用途与权限。返回 `{assertion, expires_at, platform_sid, subject_version, policy_version}`。仅后端持有凭据，禁止进入对话、工具参数、浏览器、用户容器或日志。
+八个字段均为非空字符串，引用不含 NUL、首尾空白。申请另带 Idempotency-Key，同一调用方、路径及键的首个结构有效请求即占用，按八字段值比较，不比较 JSON 排序和请求号。失败、并发、重启、丢包后也不可重取，保留至少 24 小时。网关从已认证连接与当前互动推导上下文。禁止传任意主体、选择最近活跃会话、接受定时任务或管理员代看。oiam 按服务身份匹配预登记的目标实例、客户端、资源、权限和用途，回查 `session-status`，核实准入并关联平台会话。M3 只接受示例中的只读用途与权限。返回 `{assertion, expires_at, platform_sid, subject_version, policy_version}`。仅后端持有凭据，禁止进入对话、工具参数、浏览器、用户容器或日志。
 
 用户断言是独立委托密钥签名的短期 JWT。受信算法和公钥集按用途独立配置，按 `kid` 轮换，保留有效旧公钥。必需声明如下。
 
@@ -129,6 +139,11 @@ v1 联调默认总超时为并蒂莲状态回查 1 秒，应用状态核验、�
 | `aud`、`client_id`、`resource` | 分别精确匹配目标雅集的 HTTPS `/oauth/token` 地址、静态客户端和该实例规范 HTTPS `/mcp` 地址 |
 | `iat`、`exp`、`jti` | 断言有效期至多 60 秒且不超过会话余期，每份断言随机唯一标识 |
 | `subject_version`、`policy_version`、`scope`、`purpose` | 版本与当前授权一致，权限采用空格分隔的 OAuth 字符串，用途与操作一致 |
+
+两套 JWT 均只接受 RS256（RSA 至少 2048 位），受保护头仅有 `alg=RS256`、`typ=JWT`、非空 `kid`，拒绝自带密钥或地址。按用途、issuer 和 kid 唯一选键，禁止混用网关、委托、OIDC 与 TLS 密钥。aud 只收单字符串。iat 不晚于当前时间加 2 秒，`iat < exp <= iat + 60`，到期无宽限，两种证明的 jti 各自独立，至少 128 位随机性，编码后为 22–128 位 URL 非保留字符。拒绝重复声明、缺必填或不支持的约束。两套 JWKS 只含 RSA 公钥（kty、kid、alg、use=sig、n、e）。
+
+- 雅集凭自身证书向 oiam `POST /internal/v2/delegation-jwks` 提交 `{}`，返回 `{"keys":[…]}`。与 OIDC JWKS 分开。验签时从固定内部地址读取，未知 kid 可刷新一次，仍未知或不可用则拒绝。oiam 轮换保留旧公钥 10 分钟。若包含全部有效公钥的响应将超过 16 KiB，拒绝本次轮换，保留当前签名和所有仍有效的旧公钥。
+- 网关私钥只在网关后端。通过可信部署渠道向雅集静态登记独立公钥 JWKS 文件，先装新旧公钥并重载，再切网关签名 kid，最后一次老键签发至少 10 分钟后移除老公钥。禁止动态从 JWT 获取公钥。
 
 M4 才接受 `purpose=reviewed_write`。申请和断言同时增加 `constraints` 对象 `{decision_id, operation, target, snapshot, idempotency_key, revision?}`，涉及任务时必须提供整数修订号。网关与雅集逐项验证，限制实际工具、参数、私有或公开范围和业务审批。目标或快照变化后重新确认。无法表达约束时拒绝签发。写令牌不进入通用缓存，结果未知时按原业务幂等键或 `operationId` 核对。
 
@@ -144,9 +159,27 @@ M4 才接受 `purpose=reviewed_write`。申请和断言同时增加 `constraints
 | `client_assertion_type` | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
 | `client_assertion` | 网关独立私钥签名的 `private_key_jwt`。其 `iss=sub=client_id`，`aud` 为同一令牌端点，要求 `iat`、`exp`、独立 `jti`，有效期至多 60 秒 |
 
-雅集分别核验两套证明，按用途、签发者、`jti` 原子去重，至少保留到接受窗口结束。实时回查 `access-status` 和雅集本地状态，在事务中解析成员并签发仅用于该实例 `/mcp` 的不透明令牌。首次无需雅集 Web 会话。失败按 OAuth 返回 `invalid_client`、`invalid_grant`、`invalid_scope` 或 `invalid_target`。禁止重放断言。
+雅集分别核验两套证明，按用途、签发者、`jti` 原子去重，至少保留到接受窗口结束。实时回查 v2 委托状态和雅集本地状态，在事务中解析成员并签发仅用于该实例 `/mcp` 的不透明令牌。首次无需雅集 Web 会话。失败按 OAuth 返回 `invalid_client`、`invalid_grant`、`invalid_scope` 或 `invalid_target`。禁止重放断言。
 
 成功返回 `{access_token, token_type, expires_in, scope, resource, member_id}`，`token_type=Bearer`，`expires_in` 为正整数秒，最长 300 秒且不超过登录或平台会话剩余时间，不签发刷新令牌。网关核对实例、`tools/list` 和 `yaji_whoami.user.id` 与 `member_id`，不一致立即停止。只读令牌缓存按主体、平台会话、实例、客户端、权限、用途和版本隔离。网关和雅集同时限制工具发现、实际调用与参数，排除标已读、初始化等副作用。单独撤销委托后持续拒绝新签发，直到显式恢复。
+
+### 委托回查与撤销 v2
+
+雅集使用雅集内部证书向 oiam `POST /internal/v2/access-status` 发送 `{iss,sub,application_id,mode,platform_sid,subject_version,policy_version,client_id,resource,purpose,scope,assertion_jti,stage}`。全部必填，`platform_sid` 在 v2 为 oiam 签发的小写带连字符非零 UUID，`mode=delegation`。仅兑换时取 `stage=exchange`，使用令牌时取 `stage=use`。`assertion_jti` 为用户断言 jti。回查接口按 1–128 位 URL 非保留字符解析引用，无签发记录即返回无效，不能替代兑换时的 JWT 校验。雅集在内置令牌记录上保存这些绑定值，使用时从记录取值，禁止接受调用方覆写。成功有效响应回显全部字段，另含 `active=true,checked_at,expires_at`，expires_at 是最早会话到期时间。拒绝响应沿用 `{active:false,checked_at}`。静态授权不符返回 403，格式错误 400，核验不可用 503。任何不匹配均拒绝。
+
+- oiam 逐次核实签发记录、委托开关、应用准入、两个原版本、平台与来源登录。兑换还要求原断言未过期，使用阶段不延长令牌，最迟到断言到期后 300 秒。雅集负责验签、双 jti 原子消费和令牌实际有效期。每次 MCP 请求都实时核验，禁用正向状态缓存，收到会话或主体事件照 M2 处理。网关如复用令牌也不得跳过雅集核验。
+- 已准入主体在静态委托开启时默认允许。按 issuer、主体和登记的雅集资源单独撤销该固定客户端的 read 委托，覆盖该主体所有设备和互动。持久拒绝新签发，既有断言不得兑换，存量令牌不得再用。撤销和恢复均审计，不推进应用 policy_version，不撤销 Web 会话和独立第三方授权，不发送 M2 会话撤销事件。移除再授准入、重新登录或重启不清除委托禁用。仅显式恢复后新签发的断言可用，恢复不解除其他禁用。
+
+### MCP 只读集合
+
+网关和雅集同时执行白名单，雅集在令牌认证后强制限制发现和调用，不依赖 profile、工具描述或 `yaji:read` 标签。网关不传 `X-Yaji-Profile`，内置令牌固定返回下列两项，任何 profile 均不能扩权。保留 MCP `initialize`、`notifications/initialized`、`ping`、`tools/list` 和 `tools/call`。工具 arguments 必须是对象，拒绝多余、重复、null 或错误类型字段。
+
+| 唯一允许的工具 | 参数与效果 |
+| --- | --- |
+| `yaji_whoami` | `{}`，仅取本人身份，核对返回 object.user.id 和兑换的 member_id |
+| `yaji_list_my_works` | `{}` 或仅可选整数 `limit`（1–100，默认 50）、上页 nextCursor 原值 `cursor`（1–1024 个字符，匹配 `^[A-Za-z0-9_-]+$`）。仅查本人可见作品，空结果为 `object.items=[]`，失败不得冒充空列表 |
+
+首次兑换允许按 (iss, sub) 原子建普通成员。除此之外禁止业务初始化、标已读（包括带 read scope 的 `yaji_mark_notification_read`）、首次读取会初始化标签的 `yaji_list_issue_labels`、写入、审批、下载票据及所有未列工具。不得用用户名、作者 ID、模型参数或聊天历史切换身份。
 
 ## M2 接入前提
 

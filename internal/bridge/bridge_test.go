@@ -24,7 +24,7 @@ const sessionRequest = `{"mode":"session","application_id":"yaji","iss":"https:/
 const confirmRequest = `{"transaction_id":"transaction","login_sid":"login"}`
 const revokeRequest = `{"event_id":"id","type":"login.revoked","occurred_at":100,"iss":"https://issuer.example.test","sub":"` + testSub + `","subject_version":2,"login_sid":"login","reason":"switch"}`
 
-type stub struct{}
+type stub struct{ DelegationAPI }
 
 func (stub) Confirm(_ context.Context, id, ref, key string) (v1.Completion, error) {
 	if id != "transaction" || ref != "login" || key == "" {
@@ -79,6 +79,7 @@ func secureServer(t *testing.T, conf *tls.Config, handler http.Handler) string {
 }
 
 func TestConfiguration(t *testing.T) {
+	t.Setenv("OIAM_DELEGATION_ORIGIN", "")
 	for _, name := range []string{"INTERNAL_LISTEN_ADDR", "INTERNAL_CA_FILE", "INTERNAL_CERT_FILE", "INTERNAL_KEY_FILE",
 		"AI_CLOUD_ORIGIN", "AI_CLOUD_INTERNAL_ORIGIN", "YAJI_INTERNAL_ORIGIN"} {
 		t.Setenv("OIAM_"+name, "")
@@ -98,6 +99,13 @@ func TestConfiguration(t *testing.T) {
 		}
 	}
 	t.Setenv("OIAM_YAJI_INTERNAL_ORIGIN", "https://rp.example.test")
+	for _, origin := range []string{"http://rp.example.test", "https://rp.example.test/mcp", "https://rp.example.test", cfg.CloudOrigin} {
+		t.Setenv("OIAM_DELEGATION_ORIGIN", origin)
+		if _, err := Load(); err == nil {
+			t.Fatal("invalid or shared delegation origin accepted")
+		}
+	}
+	t.Setenv("OIAM_DELEGATION_ORIGIN", "")
 	t.Setenv("OIAM_INTERNAL_CA_FILE", "private-path")
 	if _, err := Load(); err == nil || strings.Contains(err.Error(), "private-path") {
 		t.Fatal("bad internal CA accepted or path disclosed")

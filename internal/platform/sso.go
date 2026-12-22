@@ -15,8 +15,9 @@ import (
 // SSO connects the browser and back channel to the same durable transactions.
 type SSO struct {
 	Events
-	Session   func(context.Context, string) (v1.Session, error)
-	LogoutKey []byte
+	Session    func(context.Context, string) (v1.Session, error)
+	LogoutKey  []byte
+	Delegation *Delegations
 }
 
 // Reserve before calling the directory. The key stays spent even on a timeout
@@ -54,50 +55,10 @@ func (s SSO) Confirm(ctx context.Context, id, ref, key string) (v1.Completion, e
 	if err := s.reserve(ctx, id, ref, key); err != nil {
 		return v1.Completion{}, err
 	}
-	session, err := s.Session(ctx, ref)
+	user, err := s.liveLogin(ctx, ref)
 	if err != nil {
 		return v1.Completion{}, err
 	}
-	if !session.Active {
-		if err := s.invalidate(ctx, ref); err != nil {
-			return v1.Completion{}, err
-		}
-		return v1.Completion{}, v1.ErrLogin
-	}
-	if session.LoginSID != ref || !validUUID(session.Sub) || !session.ValidTimes(time.Now().Unix()) {
-		return v1.Completion{}, v1.ErrLogin
-	}
-	user := login.Identity{
-		Subject: session.Sub, SessionRef: ref, SecurityVersion: session.SubjectVersion,
-		AuthTime: time.Unix(session.AuthTime, 0), ExpiresAt: time.Unix(session.ExpiresAt, 0),
-	}
-	// Persist a changed version or shorter login deadline even if the
-	// subsequent transaction cannot issue a completion code.
-	var observed bool
-	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
-		var admitted bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM app_grants
-			WHERE subject=$1 AND app_id='yaji')`, user.Subject).Scan(&admitted); err != nil || !admitted {
-			return err
-		}
-		var err error
-		observed, err = observeSubject(ctx, tx, user.Subject, user.SecurityVersion, "active")
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE platform_sessions SET expires_at=$1
-			WHERE source_hash=$2 AND subject=$3 AND security_version=$4 AND auth_time=$5
-			AND expires_at>$1 AND revoked_at IS NULL`,
-			user.ExpiresAt, digest(ref), user.Subject, user.SecurityVersion, user.AuthTime)
-		return err
-	})
-	if err != nil {
-		return v1.Completion{}, err
-	}
-	if !observed {
-		return v1.Completion{}, v1.ErrDenied
-	}
-
 	var out v1.Completion
 	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 		var grant string
@@ -128,7 +89,7 @@ func (s SSO) Confirm(ctx context.Context, id, ref, key string) (v1.Completion, e
 		if used {
 			return v1.ErrUsed
 		}
-		sid, err := bindSession(ctx, tx, login.LogoutCookie(s.LogoutKey, ref), user, grant)
+		sid, _, err := s.bindLogin(ctx, tx, user, grant)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return v1.ErrLogin
 		}
@@ -156,6 +117,65 @@ func (s SSO) Confirm(ctx context.Context, id, ref, key string) (v1.Completion, e
 		return v1.Completion{}, err
 	}
 	return out, nil
+}
+
+// liveLogin observes the source outside issuance locks. Both entry points
+// commit newer versions and shorter deadlines even when issuance then fails.
+func (s SSO) liveLogin(ctx context.Context, ref string) (login.Identity, error) {
+	session, err := s.Session(ctx, ref)
+	if err != nil {
+		return login.Identity{}, err
+	}
+	if !session.Active {
+		if err := s.invalidate(ctx, ref); err != nil {
+			return login.Identity{}, err
+		}
+		return login.Identity{}, v1.ErrLogin
+	}
+	if session.LoginSID != ref || !validUUID(session.Sub) || !session.ValidTimes(time.Now().Unix()) {
+		return login.Identity{}, v1.ErrLogin
+	}
+	user := login.Identity{
+		Subject: session.Sub, SessionRef: ref, SecurityVersion: session.SubjectVersion,
+		AuthTime: time.Unix(session.AuthTime, 0), ExpiresAt: time.Unix(session.ExpiresAt, 0),
+	}
+	// Persist a changed version or shorter login deadline even if the
+	// subsequent transaction cannot issue a completion code.
+	var observed bool
+	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		var admitted bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM app_grants
+			WHERE subject=$1 AND app_id='yaji')`, user.Subject).Scan(&admitted); err != nil {
+			return err
+		}
+		var err error
+		if admitted {
+			observed, err = observeSubject(ctx, tx, user.Subject, user.SecurityVersion, "active")
+			if err != nil {
+				return err
+			}
+		}
+		// An admission gap must not erase a shorter deadline on an existing
+		// login. Do not create a subject or a session for an unadmitted caller.
+		_, err = tx.Exec(ctx, `UPDATE platform_sessions SET expires_at=$1
+			WHERE source_hash=$2 AND subject=$3 AND security_version=$4 AND auth_time=$5
+			AND login_sid=$6 AND expires_at>$1 AND revoked_at IS NULL`,
+			user.ExpiresAt, digest(ref), user.Subject, user.SecurityVersion, user.AuthTime, ref)
+		return err
+	})
+	if err != nil {
+		return login.Identity{}, err
+	}
+	if !observed {
+		return login.Identity{}, v1.ErrDenied
+	}
+	return user, nil
+}
+
+// Derive the same logout binding for either order of first use. Only the
+// browser flow ever sets a cookie. A revoked reference remains spent.
+func (s SSO) bindLogin(ctx context.Context, tx pgx.Tx, user login.Identity, grant string) (string, time.Time, error) {
+	return bindSession(ctx, tx, login.LogoutCookie(s.LogoutKey, user.SessionRef), user, grant)
 }
 
 // Redeem checks the browser and secret before any network call. Repeating the

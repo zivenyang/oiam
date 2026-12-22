@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/zivenyang/oiam/internal/config"
+	"github.com/zivenyang/oiam/internal/v1"
 )
 
 const (
@@ -21,9 +22,9 @@ const (
 )
 
 type Config struct {
-	ListenAddr, CloudOrigin string
-	TLS                     *tls.Config
-	Client                  *Client
+	ListenAddr, CloudOrigin, DelegationOrigin string
+	TLS                                       *tls.Config
+	Client                                    *Client
 }
 
 var errIdentity = errors.New("invalid internal service certificate")
@@ -38,7 +39,11 @@ func Load() (*Config, error) {
 	web := os.Getenv("OIAM_AI_CLOUD_ORIGIN")
 	auth := os.Getenv("OIAM_AI_CLOUD_INTERNAL_ORIGIN")
 	rp := os.Getenv("OIAM_YAJI_INTERNAL_ORIGIN")
-	if addr == "" && ca == "" && cert == "" && key == "" && web == "" && auth == "" && rp == "" {
+	origin := os.Getenv("OIAM_DELEGATION_ORIGIN")
+	if origin != "" && (!config.ValidIssuer(origin) || origin == auth || origin == web || origin == rp || origin == os.Getenv("OIAM_ISSUER")) {
+		return nil, errors.New("invalid OIAM_DELEGATION_ORIGIN")
+	}
+	if origin == "" && addr == "" && ca == "" && cert == "" && key == "" && web == "" && auth == "" && rp == "" {
 		return nil, nil
 	}
 	_, port, err := net.SplitHostPort(addr)
@@ -74,15 +79,19 @@ func Load() (*Config, error) {
 		}
 	}
 
+	peers := []string{cloud, yaji}
+	if origin != "" {
+		peers = append(peers, v1.Gateway)
+	}
 	server := &tls.Config{
 		MinVersion:   tls.VersionTLS12,
 		Certificates: []tls.Certificate{pair},
 		ClientCAs:    roots, ClientAuth: tls.RequireAndVerifyClientCert,
-		VerifyConnection:       verifyPeer(cloud, yaji),
+		VerifyConnection:       verifyPeer(peers...),
 		SessionTicketsDisabled: true,
 	}
 	return &Config{
-		ListenAddr: addr, CloudOrigin: web, TLS: server,
+		ListenAddr: addr, CloudOrigin: web, DelegationOrigin: origin, TLS: server,
 		Client: &Client{
 			auth: newPeer(auth, cloud, roots, pair),
 			rp:   newPeer(rp, yaji, roots, pair),

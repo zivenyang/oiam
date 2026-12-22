@@ -12,6 +12,7 @@ import (
 
 	"github.com/zivenyang/oiam/internal/config"
 	"github.com/zivenyang/oiam/internal/v1"
+	"github.com/zivenyang/oiam/internal/v2"
 )
 
 const (
@@ -22,6 +23,7 @@ const (
 )
 
 type API interface {
+	DelegationAPI
 	Confirm(ctx context.Context, transactionID, loginSID, idempotencyKey string) (v1.Completion, error)
 	Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse, error)
 	Receive(ctx context.Context, in v1.Event) (v1.Receipt, error)
@@ -65,6 +67,8 @@ func dispatch(ctx context.Context, r *http.Request, api API) (any, error) {
 	}
 	// Route on the exact path without ServeMux's canonicalizing redirects.
 	switch r.URL.Path {
+	case v1.DelegationPath, v2.KeysPath, v2.AccessPath:
+		return dispatchDelegation(ctx, r, peer, api)
 	case confirmPath:
 		if peer != cloud {
 			return nil, v1.ErrForbidden

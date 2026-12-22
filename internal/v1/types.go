@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// MaxJSONBytes is the complete body limit on both internal protocol versions.
+const MaxJSONBytes = 16 << 10
+
 // ClockSkewSeconds is the maximum clock difference between services.
 const ClockSkewSeconds = 2
 

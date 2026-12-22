@@ -49,7 +49,7 @@ func (s Store) CheckIssuer(ctx context.Context, issuer string) error {
 func (s Store) Register(ctx context.Context, app, client, callback, secret string) error {
 	u, err := url.Parse(callback)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.RawQuery != "" || u.ForceQuery || u.String() != callback || len(callback) > 2048 || u.User != nil || strings.ContainsAny(callback, "#*\\") ||
-		!identifier.MatchString(app) || !identifier.MatchString(client) || len(secret) < 32 || len(secret) > 256 {
+		client == v1.DelegationClient || !identifier.MatchString(app) || !identifier.MatchString(client) || len(secret) < 32 || len(secret) > 256 {
 		return errors.New("invalid application registration")
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -139,6 +139,9 @@ type Queryer interface {
 }
 
 func LoadClient(ctx context.Context, db Queryer, id string) (Client, error) {
+	if id == v1.DelegationClient {
+		return Client{}, ErrDenied
+	}
 	c := Client{ID: id}
 	err := db.QueryRow(ctx, `SELECT c.secret_hash, array_agg(r.uri ORDER BY r.uri)
         FROM oauth_clients c JOIN applications a ON a.id=c.app_id
@@ -155,6 +158,7 @@ func (s Store) Cleanup(ctx context.Context) error {
 		"DELETE FROM auth_requests WHERE expires_at <= now()",
 		"DELETE FROM access_tokens WHERE expires_at <= now()",
 		"DELETE FROM confirmation_keys WHERE expires_at <= now()",
+		"DELETE FROM delegation_requests WHERE retain_until <= now()",
 	} {
 		if _, err := s.Pool.Exec(ctx, query); err != nil {
 			return err

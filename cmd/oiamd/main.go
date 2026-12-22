@@ -82,6 +82,7 @@ func run(ctx context.Context) error {
 	if err := keys.Ensure(startup); err != nil {
 		return errors.New("OIDC signing key initialization failed")
 	}
+	delegationKeys := keyring.NewDelegation(pool, cfg.DelegationWrapKey)
 	var source login.Source
 	var sso *platform.SSO
 	if internal != nil {
@@ -92,6 +93,15 @@ func run(ctx context.Context) error {
 		sso = &platform.SSO{
 			Events:  platform.Events{Store: store, Issuer: cfg.Issuer, Peer: internal.Client},
 			Session: internal.Client.Session, LogoutKey: key,
+		}
+		if internal.DelegationOrigin != "" {
+			if err := store.BindDelegation(startup, internal.DelegationOrigin, cfg.DelegationAdminCheck); err != nil {
+				slog.Error("delegation resource registration failed, delegation disabled")
+			} else if err := delegationKeys.Ensure(startup); err != nil {
+				slog.Error("delegation key initialization failed, delegation disabled")
+			} else {
+				sso.Delegation = &platform.Delegations{Origin: internal.DelegationOrigin, Keys: delegationKeys, Check: internal.Client.CheckDelegation}
+			}
 		}
 		source = &login.Cloud{Origin: internal.CloudOrigin, Authority: sso}
 	}
@@ -144,7 +154,7 @@ func run(ctx context.Context) error {
 			return errors.New("HTTPS listener stopped unexpectedly")
 		case <-tick.C:
 			cleanup, done := context.WithTimeout(ctx, 30*time.Second)
-			if err := errors.Join(store.Cleanup(cleanup), keys.Cleanup(cleanup)); err != nil {
+			if err := errors.Join(store.Cleanup(cleanup), keys.Cleanup(cleanup), delegationKeys.Cleanup(cleanup)); err != nil {
 				slog.Error("expired state cleanup failed")
 			}
 			done()

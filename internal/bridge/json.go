@@ -7,6 +7,8 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+
+	"github.com/zivenyang/oiam/internal/v1"
 )
 
 type fields map[string]jsontext.Value
@@ -37,7 +39,7 @@ func decode(r io.Reader, dst any, known ...string) fields {
 // Keep transport failures separate from invalid JSON so an interrupted
 // response can be retried safely before any fields are decoded.
 func readJSON(r io.Reader, dst any, known ...string) (fields, error) {
-	const maxBytes = 16 << 10
+	const maxBytes = v1.MaxJSONBytes
 	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
 		return nil, err

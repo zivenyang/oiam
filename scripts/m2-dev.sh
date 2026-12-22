@@ -43,7 +43,7 @@ case "$(docker context inspect --format '{{(index .Endpoints "docker").Host}}')"
 esac
 
 # Do not inherit libpq service files, credentials, connection or database options.
-unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGPASSFILE PGAPPNAME PGCONNECT_TIMEOUT \
+unset OIAM_DELEGATION_ORIGIN PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGPASSFILE PGAPPNAME PGCONNECT_TIMEOUT \
     PGSSLMODE PGSSLKEY PGSSLCERT PGSSLSNI PGSSLROOTCERT PGSSLPASSWORD PGSSLNEGOTIATION \
     PGTARGETSESSIONATTRS PGSERVICE PGSERVICEFILE PGOPTIONS PGMINPROTOCOLVERSION \
     PGMAXPROTOCOLVERSION PGCHANNELBINDING PGREQUIREAUTH OIAM_DATABASE_URL OIAM_TEST_DATABASE_URL OIAM_CLIENT_SECRET_FILE
@@ -104,6 +104,10 @@ export OIAM_INTERNAL_CERT_FILE="$certs/oiam.pem"
 export OIAM_INTERNAL_KEY_FILE="$certs/oiam-key.pem"
 export OIAM_MASTER_KEY_FILE="$certs/master-key"
 callback="https://yaji.localhost:$rp/api/auth/oidc/callback"
+if [ "${OIAM_M3_DEV:-0}" = 1 ]; then
+    export OIAM_DELEGATION_ORIGIN="https://yaji.localhost:$rp"
+    echo "M3 read delegation enabled for $OIAM_DELEGATION_ORIGIN (requires RP v2 capabilities)"
+fi
 
 ./bin/oiam-admin migrate
 OIAM_CLIENT_SECRET_FILE="$certs/client-secret" ./bin/oiam-admin register yaji yaji-web "$callback"

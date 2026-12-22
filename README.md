@@ -1,12 +1,12 @@
 # oiam
 
-oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平台身份。当前已完成 **M2 网页单点登录与跨服务身份生命周期的 oiam 独立验收**。服务可独立启动，在 PostgreSQL 16 中保存应用登记、授权事务、平台会话、撤销状态、签名密钥和审计记录。
+oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平台身份。M2 网页单点登录与跨服务身份生命周期已通过独立验收和[三服务本地联调](docs/verification/m2-joint-20261222/README.md)。服务可独立启动，在 PostgreSQL 16 中保存应用登记、授权事务、平台会话、撤销状态、签名密钥和审计记录。
 
-`oiamd` 通过独立 mTLS 接口回查并蒂莲登录状态、确认浏览器事务、核验应用准入并向雅集投递撤销事件。未配置来源时 `/login` 返回 503。模拟身份仅存在于测试二进制。就绪检查只反映数据库连通性。真实三服务联合验收和生产试点待完成。
+`oiamd` 通过独立 mTLS 接口回查并蒂莲登录状态、确认浏览器事务、核验应用准入并向雅集投递撤销事件。未配置来源时 `/login` 返回 503。模拟身份仅存在于测试二进制。就绪检查只反映数据库连通性。真实组织目录、生产拓扑验证及试点发布待完成。
 
-[联调、证书与故障恢复](docs/m2.md) · [v1 示例报文](contracts/m2.json)
+[M2 联调与证书](docs/m2.md) · [M2 夹具](contracts/m2.json) · [M3 只读委托与验收](docs/m3.md) · [M3 夹具](contracts/m3.json) · [M3 三服务联调与复跑](docs/verification/m3-joint-20261222/README.md)
 
-[架构与实施决策](docs/architecture.md) · [跨服务契约 v1](contracts/README.md) · [路线图与回退](docs/roadmap.md) · [依赖版本](go.mod)
+[架构与实施决策](docs/architecture.md) · [跨服务契约 v1 与委托回查 v2](contracts/README.md) · [路线图与回退](docs/roadmap.md) · [依赖版本](go.mod)
 
 ## 运行和验证
 
@@ -22,6 +22,8 @@ make dev
 `make integration` 通过 Docker 创建独立 PostgreSQL 16，使用随机回环端口和随机密码。测试按临时 schema 隔离，退出时移除容器和匿名卷。测试中的 CoreOS 客户端通过本地 TLS 完成发现、登录、换码、验签和 UserInfo，并验证并发、重启、失效和密钥轮换。仅使用合成身份，测试不会跟随跳转访问外部站点。
 
 `make m2` 单独运行身份接入、证书、版本、事件、契约和 Web SSO 测试。`OIAM_TEST_CHROME` 设置为 Chrome 或 Chromium 的绝对可执行路径后，`make integration` 和 `make m2` 还会运行三域浏览器测试，也可单独执行 `make m2-browser`。手工联合开发使用独立的 `make m2-dev`，见[操作说明](docs/m2.md)。
+
+`make m3` 在临时 PostgreSQL 16 上运行只读委托专项，`make m3-dev` 启用本地只读委托。没有可用 Docker 时，可通过 `PG_BINDIR` 指定宿主 PostgreSQL 服务端目录，使用 `./scripts/integration-local.sh` 创建独立回环测试库。详见 [M3 说明](docs/m3.md)。
 
 `make dev` 构建两条命令，启动持久化的 Compose 开发库，自动迁移并在前台启动 HTTPS 服务。第一次运行会在 Git 忽略的 `.local/` 下生成开发库密码、主密钥和回环证书。另开终端检查服务。
 
@@ -53,13 +55,15 @@ make admin ARGS='grant yaji 00000000-0000-4000-8000-000000000001'
 
 | `oiam-admin` 参数 | 操作 |
 | --- | --- |
-| `migrate` | 旧库先核对 issuer，再应用内嵌迁移并校验密钥。所有管理命令都会先执行此步骤 |
+| `migrate` | 旧库先核对 issuer，再应用内嵌迁移并校验 OIDC 密钥。所有命令核对 issuer 和迁移，三条委托命令单独校验登记资源和主密钥 |
 | `register APP CLIENT CALLBACK` | 登记静态机密客户端，允许重复登记或增加精确 HTTPS 回调。回调不带查询、片段或通配符，不覆盖原密钥 |
 | `grant APP UUID`、`remove-grant APP UUID` | 授予或撤去应用访问权。重新授权不会恢复先前的码和访问令牌 |
 | `disable UUID`、`enable UUID` | 本地停用或启用主体并推进准入策略版本。停用撤销关联平台会话，上游主体版本只由并蒂莲决定 |
 | `revoke-session SID` | 撤销指定平台会话 |
 | `rotate` | 轮换 OIDC 签名密钥，旧公钥继续发布 10 分钟 |
-| `cleanup` | 清理过期授权请求、访问令牌、会话、确认幂等记录和已结束验证期的旧公钥 |
+| `rotate-delegation` | 仅轮换委托 RS256 密钥，旧公钥继续发布 10 分钟。新公钥集超过 16 KiB 时整笔回滚 |
+| `revoke-delegation UUID`、`restore-delegation UUID` | 仅对与守护进程登记资源匹配的实例禁用或恢复指定主体的内置委托，保留 Web 和第三方授权 |
+| `cleanup` | 清理过期授权请求、访问令牌、会话、确认及委托幂等记录和已结束验证期的旧公钥 |
 
 独立运行时使用 `make build` 产生的 `bin/oiamd` 和 `bin/oiam-admin`。仅连接专属 oiam 数据库。启动和运维命令会写入数据库，需要建表及迁移权限。
 
@@ -71,6 +75,7 @@ make admin ARGS='grant yaji 00000000-0000-4000-8000-000000000001'
 | `OIAM_TLS_CERT_FILE`、`OIAM_TLS_KEY_FILE` | 服务端必填，PEM 证书与私钥。证书须有效且覆盖 issuer 主机 |
 | `OIAM_LISTEN_ADDR` | 服务默认监听 `127.0.0.1:18090`，对外 Host 须对应 issuer |
 | `OIAM_CLIENT_SECRET_FILE` | 仅登记时需要，32 至 256 个随机 URL 非保留字符，文件权限同主密钥 |
+| `OIAM_DELEGATION_ORIGIN` | 可选，单个雅集公开 HTTPS origin，设置后须同时配置 M2 内部监听。缺省关闭内置委托 |
 | `OIAM_DEV_PG_PORT` | 只供本地 Compose 使用，默认回环端口 15439 |
 | `OIAM_TEST_DATABASE_URL` | 仅供直接执行 Go 集成测试时指向专用回环库 `oiam_test`，`make integration` 自动配置 |
 
@@ -85,10 +90,14 @@ M2 的七个服务端配置项详见[接入配置](docs/m2.md#oiam-配置)。全
 - **006 使 M1 的会话、授权请求、授权码和访问令牌失效，用户需要重新登录。** 旧摘要不能还原为可回查的来源引用。保留来源摘要、issuer、签名密钥、客户端、准入、停用状态与审计。新增主体状态、策略版本、登录映射、确认幂等表和一次性完成码摘要。
 - 007 增加事件收件表和持久任务表。备份恢复须核对来源引用摘要、主体版本、准入版本及其序列、受阻主体、撤销记录和未完成任务。详见[恢复步骤](docs/m2.md#事件与恢复)。
 - 008 增加主体快照入队标记和对账任务修订号。从 007 升级时保留现有会话、任务 ID、重试时间及隔离状态。迁移只根据仍在队列里的任务回填标记，历史漏发需另行核对。
+- 009 增加委托密钥初始化标记、独立委托策略和一次性签发记录。保留 M2 数据。[关闭与回退](docs/m3.md#关闭与回退)须保留迁移头和撤销记录。
+- 010 固定每个 issuer 的委托资源，增加独立的管理校验值。已有唯一资源自动沿用。升级后先用正确的 `OIAM_DELEGATION_ORIGIN` 启动一次 `oiamd` 完成登记，再使用委托管理命令。历史资源冲突时[按说明核对](docs/m3.md#迁移与启动)。
 
-签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
+OIDC 签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
 
 ## 协议范围与检查
+
+内部 mTLS 端口另有 [v1 委托申请、v2 公钥与状态回查](contracts/README.md#内置-mcp-委托)。下表列出公开接口。
 
 | 方法和路径 | 能力 |
 | --- | --- |

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/zivenyang/oiam/internal/v1"
+	"github.com/zivenyang/oiam/internal/v2"
 )
 
 // An authoritative inactive response is definitive. A transient error must
@@ -20,6 +21,10 @@ func (s SSO) invalidate(ctx context.Context, ref string) error {
 // Access never caches a positive decision. Both the grant and the immutable
 // session binding are checked again after releasing the connection for I/O.
 func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse, error) {
+	return s.access(ctx, in, nil)
+}
+
+func (s SSO) access(ctx context.Context, in v1.AccessRequest, delegation *v2.AccessRequest) (v1.AccessResponse, error) {
 	no := v1.AccessResponse{CheckedAt: time.Now().Unix()}
 	if in.ApplicationID != "yaji" {
 		return no, v1.ErrForbidden
@@ -27,11 +32,11 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 	if in.Iss != s.Issuer || !validUUID(in.Sub) {
 		return no, nil
 	}
-	web := in.Mode == "session"
-	if web && !validUUID(in.PlatformSID) {
+	bySession := in.Mode == "session"
+	if bySession && !validUUID(in.PlatformSID) {
 		return no, nil
 	}
-	if !web && (in.Mode != "subject" || in.PlatformSID != "") {
+	if !bySession && (in.Mode != "subject" || in.PlatformSID != "") {
 		return no, v1.ErrInvalid
 	}
 	var grant, ref string
@@ -53,7 +58,7 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 	var version int64
 	var status string
 	var session v1.Session
-	if web {
+	if bySession {
 		var authTime time.Time
 		err = s.Store.Pool.QueryRow(ctx, `SELECT login_sid,auth_time FROM platform_sessions
  WHERE id=$1 AND subject=$2 AND admission_id=$3 AND revoked_at IS NULL AND expires_at>clock_timestamp()
@@ -90,23 +95,21 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 		if err != nil || !ok || (in.SubjectVersion != 0 && version != in.SubjectVersion) {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT true FROM app_grants g JOIN applications a ON a.id=g.app_id
- WHERE g.id=$1 AND g.subject=$2 AND a.id='yaji' AND a.enabled AND g.policy_version=$3 FOR SHARE OF a,g`, grant, in.Sub, policy).Scan(&ok)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
+		var admitted bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM app_grants g JOIN applications a ON a.id=g.app_id
+ WHERE g.id=$1 AND g.subject=$2 AND a.id='yaji' AND a.enabled AND g.policy_version=$3 FOR SHARE OF a,g)`, grant, in.Sub, policy).Scan(&admitted)
 		if err != nil {
 			return err
 		}
 		var expiry time.Time
-		if web {
-			// Persist the shorter deadline even when it elapsed waiting for
-			// locks. A later directory response must never revive this login.
+		if bySession {
+			// A grant can disappear or be replaced during remote I/O. Still
+			// shorten this exact login, but deny the obsolete authorization.
 			var live bool
 			err = tx.QueryRow(ctx, `UPDATE platform_sessions SET expires_at=least(expires_at,$1)
-				WHERE id=$2 AND subject=$3 AND security_version=$4 AND login_sid=$5 AND admission_id=$6
+				WHERE id=$2 AND subject=$3 AND security_version=$4 AND login_sid=$5
 				AND revoked_at IS NULL
-				RETURNING expires_at, expires_at>clock_timestamp()`,
+				RETURNING expires_at, expires_at>clock_timestamp() AND admission_id IS NOT DISTINCT FROM $6`,
 				time.Unix(session.ExpiresAt, 0), in.PlatformSID, in.Sub, version, ref, grant).Scan(&expiry, &live)
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && !live) {
 				return nil
@@ -115,14 +118,23 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 				return err
 			}
 		}
+		if !admitted {
+			return nil
+		}
+		if delegation != nil {
+			valid, err := liveDelegation(ctx, tx, *delegation)
+			if err != nil || !valid {
+				return err
+			}
+		}
 		out = v1.AccessResponse{Active: true, Iss: s.Issuer, Sub: in.Sub, ApplicationID: in.ApplicationID, Mode: in.Mode,
 			PlatformSID: in.PlatformSID, SubjectVersion: version, PolicyVersion: policy, CheckedAt: no.CheckedAt}
-		if web {
+		if bySession {
 			out.ExpiresAt = expiry.Unix()
 		}
 		return nil
 	})
-	if err != nil || !out.Active || (web && out.ExpiresAt <= time.Now().Unix()) {
+	if err != nil || !out.Active || (bySession && out.ExpiresAt <= time.Now().Unix()) {
 		return no, err
 	}
 	return out, nil

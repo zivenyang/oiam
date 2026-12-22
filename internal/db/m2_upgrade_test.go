@@ -183,3 +183,125 @@ func TestM2UpgradeFrom007(t *testing.T) {
 		t.Fatal("migration lost quarantine, duplicated a job or skipped the first relay")
 	}
 }
+
+func TestM3UpgradePreserves008(t *testing.T) {
+	pool := dbtest.Empty(t)
+	installThrough(t, pool, "008_subject_relay.sql")
+	ctx := t.Context()
+	var wrap [32]byte
+	rand.Read(wrap[:])
+	ring := keyring.New(pool, wrap)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(ring.Ensure(ctx))
+	kid, _, err := ring.Signing(ctx)
+	must(err)
+	_, err = pool.Exec(ctx, `INSERT INTO applications(id) VALUES ('yaji');
+ INSERT INTO subjects(id,security_version,version_known) VALUES (gen_random_uuid(),7,true);
+ INSERT INTO app_grants(subject,app_id,policy_version) SELECT id,'yaji',42 FROM subjects;
+ INSERT INTO login_references VALUES(sha256('login'));
+ INSERT INTO platform_sessions(subject,security_version,source_hash,logout_hash,auth_time,expires_at,login_sid,admission_id)
+ SELECT subject,7,sha256('login'),sha256('logout'),now(),now()+interval '1 hour','login',id FROM app_grants;
+ INSERT INTO identity_jobs(kind,issuer,subject,subject_version,occurred_at,revision)
+ SELECT 'reconcile',issuer,id,7,1,3 FROM issuer_config,subjects;
+ INSERT INTO confirmation_keys(key_hash,request_hash,issued) VALUES(sha256('key'),sha256('req'),true)`)
+	must(err)
+	must(db.Migrate(ctx, pool, dbtest.Issuer))
+	var ok bool
+	must(pool.QueryRow(ctx, `SELECT NOT delegation_initialized AND oidc_initialized
+ AND EXISTS(SELECT FROM signing_keys WHERE purpose='oidc' AND kid=$1)
+ AND EXISTS(SELECT FROM identity_jobs WHERE revision=3)
+ AND EXISTS(SELECT FROM confirmation_keys WHERE issued)
+ AND EXISTS(SELECT FROM platform_sessions s JOIN app_grants g ON g.id=s.admission_id
+ WHERE s.login_sid='login' AND s.revoked_at IS NULL AND g.policy_version=42 AND s.security_version=7)
+ AND NOT EXISTS(SELECT FROM delegation_requests) FROM issuer_config`, kid).Scan(&ok))
+	if !ok {
+		t.Fatal("M2 state changed during delegation migration")
+	}
+}
+
+func TestM3UpgradeRegistrationFrom009(t *testing.T) {
+	const first = "https://rp.example.test"
+	const second = "https://other.example.test"
+	for _, tc := range []struct {
+		name    string
+		origins []string
+	}{
+		{"empty", nil}, {"one", []string{first}}, {"ambiguous", []string{first, second}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := dbtest.Empty(t)
+			ctx := t.Context()
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			installThrough(t, pool, "009_delegations.sql")
+			var check [32]byte
+			rand.Read(check[:])
+			for _, origin := range tc.origins {
+				_, err := pool.Exec(ctx, `WITH u AS (INSERT INTO subjects(id) VALUES(gen_random_uuid()) RETURNING id)
+ INSERT INTO delegation_policies(subject,resource,enabled,generation) SELECT id,$1,false,4 FROM u`, origin+"/mcp")
+				must(err)
+			}
+			must(db.Migrate(ctx, pool, dbtest.Issuer))
+			store := platform.Store{Pool: pool}
+			if len(tc.origins) > 0 && !errors.Is(store.BindDelegation(ctx, second, check), platform.ErrDelegationRegistration) {
+				t.Fatal("accepted conflicting historical resource")
+			}
+			err := store.BindDelegation(ctx, first, check)
+			if len(tc.origins) == 2 {
+				if !errors.Is(err, platform.ErrDelegationRegistration) {
+					t.Fatal("silently picked an ambiguous resource")
+				}
+			} else {
+				must(err)
+				must(store.BindDelegation(ctx, first, check))
+				if !errors.Is(store.BindDelegation(ctx, second, check), platform.ErrDelegationRegistration) {
+					t.Fatal("overwrote a permanent registration")
+				}
+			}
+			var count int
+			must(pool.QueryRow(ctx, "SELECT count(*) FROM delegation_policies WHERE NOT enabled AND generation=4").Scan(&count))
+			if count != len(tc.origins) {
+				t.Fatal("migration changed a denial")
+			}
+		})
+	}
+}
+
+func TestM3ConcurrentResourceRegistration(t *testing.T) {
+	pool := dbtest.Open(t)
+	store := platform.Store{Pool: pool}
+	var check [32]byte
+	rand.Read(check[:])
+	origins := []string{"https://rp.example.test", "https://other.example.test"}
+	type result struct {
+		origin string
+		err    error
+	}
+	results := make(chan result, 2)
+	start := make(chan struct{})
+	for _, origin := range origins {
+		go func() { <-start; results <- result{origin, store.BindDelegation(t.Context(), origin, check)} }()
+	}
+	close(start)
+	var winner string
+	for range origins {
+		r := <-results
+		if r.err == nil && winner == "" {
+			winner = r.origin
+		} else if !errors.Is(r.err, platform.ErrDelegationRegistration) {
+			t.Errorf("unexpected registration result %v", r.err)
+		}
+	}
+	if winner == "" || store.CheckDelegationRegistration(t.Context(), winner, check) != nil {
+		t.Fatal("no persistent winner")
+	}
+}

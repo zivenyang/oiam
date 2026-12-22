@@ -18,9 +18,10 @@ import (
 )
 
 type Config struct {
-	DatabaseURL, Issuer, ListenAddr string
-	TLSCertFile, TLSKeyFile         string
-	WrapKey, CryptoKey              [32]byte
+	DatabaseURL, Issuer, ListenAddr       string
+	TLSCertFile, TLSKeyFile               string
+	WrapKey, CryptoKey, DelegationWrapKey [32]byte
+	DelegationAdminCheck                  [32]byte
 }
 
 var (
@@ -104,6 +105,18 @@ func Load(server bool) (Config, error) {
 	if err != nil {
 		return Config{}, errors.New("key derivation failed")
 	}
+	delegation, err := hkdf.Key(sha256.New, raw[:], []byte(c.Issuer), "oiam/v1/delegation/signing-key-wrap", 32)
+	if err != nil {
+		return Config{}, errors.New("key derivation failed")
+	}
+	// This verifier is never used for encryption or signing. It binds the
+	// admin tool to the same master without needing either signing key.
+	check, err := hkdf.Key(sha256.New, raw[:], []byte(c.Issuer), "oiam/v1/delegation/admin-check", 32)
+	if err != nil {
+		return Config{}, errors.New("key derivation failed")
+	}
+	c.DelegationAdminCheck = [32]byte(check)
+	c.DelegationWrapKey = [32]byte(delegation)
 	c.WrapKey, c.CryptoKey = [32]byte(wrap), [32]byte(cryptoKey)
 	return c, nil
 }

@@ -1,7 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser
+.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser m3 m3-dev m3-joint
 
 help:
+	@echo "make m3-joint      Check sibling working trees, browser SSO, Chat, files and rollback"
+	@echo "make m3            Exercise delegation contracts, keys, CLI and mTLS with a disposable DB"
+	@echo "make m3-dev        Start the local M2 stack with read delegation enabled"
 	@echo "make m2            Exercise M2 with a disposable DB, mTLS peers and CoreOS"
 	@echo "make m2-browser    Run the three-origin browser test with OIAM_TEST_CHROME"
 	@echo "make m2-dev        Start disposable oiam with OIAM_PILOT_UUID for joint tests"
@@ -21,12 +24,22 @@ test:
 m2:
 	@./scripts/integration.sh -v ./internal/bridge ./internal/platform ./internal/v1 ./cmd/oiamd
 
+m3:
+	@./scripts/integration.sh -v -run '^TestM3' ./...
+
+m3-joint:
+	@./scripts/m3-joint.sh
+	@./scripts/m3_joint/rollback.sh
+
+m3-dev: build
+	@OIAM_M3_DEV=1 ./scripts/m2-dev.sh "$$OIAM_PILOT_UUID"
+
 m2-browser:
 	@test -x "$$OIAM_TEST_CHROME" || { echo "Set OIAM_TEST_CHROME to a Chromium executable"; exit 1; }
 	@./scripts/integration.sh -v -run '^TestM2Browser$$' ./cmd/oiamd
 
 m2-dev: build
-	@./scripts/m2-dev.sh "$$OIAM_PILOT_UUID"
+	@OIAM_M3_DEV=0 ./scripts/m2-dev.sh "$$OIAM_PILOT_UUID"
 
 integration:
 	@./scripts/integration.sh

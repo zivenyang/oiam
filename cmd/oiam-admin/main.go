@@ -14,7 +14,7 @@ import (
 	"github.com/zivenyang/oiam/internal/platform"
 )
 
-var usage = errors.New("usage: oiam-admin migrate | rotate | cleanup | register APP CLIENT CALLBACK | grant APP UUID | remove-grant APP UUID | disable UUID | enable UUID | revoke-session SID")
+var usage = errors.New("usage: oiam-admin migrate | rotate | cleanup | register APP CLIENT CALLBACK | grant APP UUID | remove-grant APP UUID | disable UUID | enable UUID | revoke-session SID | rotate-delegation | revoke-delegation UUID | restore-delegation UUID")
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -29,6 +29,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	arity := map[string]int{
+		"rotate-delegation": 0, "revoke-delegation": 1, "restore-delegation": 1,
 		"migrate": 0, "rotate": 0, "cleanup": 0, "register": 3,
 		"grant": 2, "remove-grant": 2, "disable": 1, "enable": 1, "revoke-session": 1,
 	}
@@ -60,16 +61,32 @@ func run(ctx context.Context, args []string) error {
 	}
 	store := platform.Store{Pool: pool}
 	keys := keyring.New(pool, cfg.WrapKey)
-	if err := keys.Ensure(ctx); err != nil {
-		return errors.New("OIDC signing key initialization failed")
+	delegationKeys := keyring.NewDelegation(pool, cfg.DelegationWrapKey)
+	origin := os.Getenv("OIAM_DELEGATION_ORIGIN")
+	switch cmd {
+	case "revoke-delegation", "restore-delegation", "rotate-delegation":
+		if err := store.CheckDelegationRegistration(ctx, origin, cfg.DelegationAdminCheck); err != nil {
+			return err
+		}
+	default:
+		if err := keys.Ensure(ctx); err != nil {
+			return errors.New("OIDC signing key initialization failed")
+		}
 	}
 	switch cmd {
+	case "rotate-delegation":
+		err = delegationKeys.Rotate(ctx)
+		if errors.Is(err, keyring.ErrDelegationKeyLimit) {
+			return keyring.ErrDelegationKeyLimit
+		}
+	case "revoke-delegation", "restore-delegation":
+		err = store.SetDelegation(ctx, args[1], origin, cmd == "restore-delegation")
 	case "migrate":
 		return nil
 	case "rotate":
 		err = keys.Rotate(ctx)
 	case "cleanup":
-		err = errors.Join(store.Cleanup(ctx), keys.Cleanup(ctx))
+		err = errors.Join(store.Cleanup(ctx), keys.Cleanup(ctx), delegationKeys.Cleanup(ctx))
 	case "register":
 		err = store.Register(ctx, args[1], args[2], args[3], secret)
 	case "grant":

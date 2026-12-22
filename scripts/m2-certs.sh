@@ -54,5 +54,7 @@ for name in oiam ai-cloud-auth yaji; do
     issue_leaf "$name" ca serverAuth,clientAuth ",URI:spiffe://oiam.local/$name"
     issue_leaf "$name-public" public-ca serverAuth ",DNS:$name.localhost"
 done
+# Gateway mTLS is distinct from the authentication backend and never signs JWTs.
+issue_leaf ai-cloud-yaji ca serverAuth,clientAuth ",URI:spiffe://oiam.local/ai-cloud-yaji"
 openssl rand -hex 32 >master-key
 openssl rand -hex 32 >client-secret
