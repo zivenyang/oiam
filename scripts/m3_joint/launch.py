@@ -12,6 +12,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[3]
 work = Path(sys.argv[1]).resolve(strict=True)
 assert work.parent == Path("/tmp").resolve() and work.name.startswith("oiam-check.")
+direct = sys.argv[2:] == ["direct"]
+assert direct or len(sys.argv) == 2
 label = "oiam-joint-" + secrets.token_hex(8)
 
 
@@ -121,9 +123,12 @@ def run():
             time.sleep(0.25)
         else:
             raise RuntimeError("PG / RustFS readiness")
-        for name in ("cloud", "issuer", "rp"):
+        databases = ("cloud", "rp") if direct else ("cloud", "issuer", "rp")
+        for name in databases:
             docker("exec", label + "-pg", "createdb", "-U", "test", name)
-        print("READY", "PostgreSQL 16 x 3 databases, RustFS 1.0.7, tmpfs", flush=True)
+        print(
+            "READY", f"PostgreSQL 16 x {len(databases)} databases, RustFS 1.0.7, tmpfs", flush=True
+        )
         env = dict(
             PATH=os.environ["PATH"],
             HOME=str(work),
@@ -166,7 +171,7 @@ def run():
             "no:logging",
             "--disable-warnings",
             "-q",
-            "tests/m3_live.py",
+            "tests/direct35_live.py" if direct else "tests/m3_live.py",
         ]
         stack.callback(cleanup_workspaces)
         child = sp.Popen(
@@ -187,7 +192,7 @@ def run():
         signal.signal(signal.SIGHUP, stop)
         try:
             for line in child.stdout:
-                if line.startswith("M3 | "):
+                if line.startswith(("M3 | ", "M3.5 | ")):
                     print(line.rstrip(), flush=True)
             status = child.wait()
             print("PASS joint suite" if status == 0 else "FAIL joint suite (details suppressed)")

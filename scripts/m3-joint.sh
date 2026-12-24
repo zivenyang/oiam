@@ -12,6 +12,7 @@ for image in postgres:16-alpine rustfs/rustfs:1.0.7 user-env:latest; do
   printf '%s ' "$image"
   docker image inspect "$image" --format '{{.Id}}'
 done
+python3 -B oiam/scripts/m3_joint/matrix.py
 cmp oiam/contracts/m3.json yaji/backend/internal/api/testdata/oiam-m3.json
 for d in oiam ai-cloud yaji;do
   printf '%s ' "$d";git -C "$d" log -1 --format=%H
@@ -39,7 +40,12 @@ for tree in ai-cloud/frontend yaji/web;do
   dest=$work/$tree
   mkdir -p "$dest"
   git -C "$tree" ls-files -z --cached --others --exclude-standard -- . ':!.env*' | rsync -r --from0 --files-from=- --exclude='.env*' "$tree/" "$dest/"
-  ln -s "$root/$tree/node_modules" "$dest/node_modules"
+  # Vite writes temporary files inside node_modules. Keep sibling checkouts read-only.
+  if [[ $(uname) == Darwin ]]; then
+    cp -cR "$root/$tree/node_modules" "$dest/node_modules"
+  else
+    cp -R "$root/$tree/node_modules" "$dest/node_modules"
+  fi
   (cd "$dest"; env -i PATH="$PATH" HOME="$work" TMPDIR="$work" node_modules/.bin/vite build --outDir "$work/${tree##*/}-dist") >"$work/build.log" 2>&1 || { echo "FAIL build $tree"; exit 1; }
 done
 cp oiam/scripts/m3_joint/live.py "$stage/tests/m3_live.py"

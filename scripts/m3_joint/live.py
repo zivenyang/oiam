@@ -30,6 +30,7 @@ from tests import verify_yaji_joint as base
 import chat
 import checks
 import directory
+import matrix
 import ui
 
 runtime, keys, test_session = base.runtime, base.keys, base.test_session
@@ -223,10 +224,14 @@ class Lab:
             "PASS callback, four internal URI identities, separate OIDC, delegation and two gateway keys"
         )
         assert await self.issuer_db.fetchval("select count(*) from schema_migrations") == 11
-        assert await self.rp_db.fetchval("select max(version) from schema_migrations") == 41
-        assert await self.cloud_db.fetchval("select version_num from alembic_version") == "044"
+        assert await self.rp_db.fetchval("select max(version) from schema_migrations") == 43
+        assert await self.cloud_db.fetchval("select version_num from alembic_version") == "045"
+        assert await self.cloud_db.fetchval("select count(*) from alembic_version") == 1
+        await matrix.verify_sql(self.issuer_db, ROOT / "oiam/migrations")
+        await matrix.verify_sql(self.rp_db, ROOT / "yaji/backend/migrations")
+        await self.check_read_only()
         assert self.config.yaji_mcp_mode == "delegated_read" and self.config.auth_session_tracking
-        note("PASS 044 / 011 / 0041, delegated_read, web SSO, fixed resource, dual CA, pilot-0")
+        note("PASS 045 / 011 / 0043, delegated_read, web SSO, fixed resource, dual CA, pilot-0")
 
         async def session():
             async with self.factory() as db:
@@ -236,6 +241,13 @@ class Lab:
         sender = asyncio.create_task(outbox.deliver_forever(self.config, self.factory))
         stack.push_async_callback(cancel, sender)
         self.ws = await stack.enter_async_context(chat.transport(self.r, self.factory, self.patch))
+
+    async def check_read_only(self):
+        assert not await self.issuer_db.fetchval(
+            "select exists(select from write_policies where enabled) "
+            "or exists(select from write_reviews) "
+            "or exists(select from delegation_requests where decision_hash is not null)"
+        )
 
     def admin(self, *args):
         env = dict(self.envs["oiamd"])
@@ -399,3 +411,19 @@ async def run(lab, stack):
     await checks.deadline_end(lab, deadline)
     await checks.flags(lab)
     await checks.summary(lab)
+    # 0042 adds credential provenance. An oiam-only run must not mint local or direct grants.
+    for table in ("sessions", "delegation_tokens", "oauth_tokens"):
+        total, bound = await lab.rp_db.fetchrow(
+            "select count(*), count(*) filter (where i.source='oiam' and i.issuer=$1 "
+            "and i.user_id=t.user_id and i.retired_at is null) "
+            f"from {table} t left join user_identities i on i.id=t.identity_id",
+            lab.issuer,
+        )
+        assert total == bound and total > 0, table
+    assert not await lab.rp_db.fetchval("select exists(select from direct_events)")
+    assert not await lab.cloud_db.fetchval("select exists(select from direct_events)")
+    note(
+        "PASS Web, independent OAuth and delegated tokens bound to oiam identities, direct queues empty"
+    )
+    await lab.check_read_only()
+    note("PASS migration checksums, M4 disabled at start and finish, no write decisions")

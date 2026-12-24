@@ -124,7 +124,11 @@ async function localLogout(page) {
 
 async function run(browser, options) {
   const { cloud, site, issuer, second, certDir } = options
-  const start = site + '/api/auth/oidc/start?return_to=%2F'
+  const direct = options.mode === 'direct'
+  const start =
+    site +
+    '/api/auth/oidc/start?return_to=%2F' +
+    (direct ? '&provider=bingdi' : '')
   async function device() {
     const context = await browser.newContext({
       locale: 'zh-CN',
@@ -167,12 +171,19 @@ async function run(browser, options) {
       const id = await member(page)
       check(
         id &&
-          seen.has(issuer + '/authorize 302') &&
-          seen.has(cloud + '/api/v1/auth/oiam/confirm 200') &&
+          seen.has(issuer + (direct ? '/authorize 200' : '/authorize 302')) &&
+          seen.has(
+            cloud +
+              (direct
+                ? '/api/v1/auth/direct/confirm 200'
+                : '/api/v1/auth/oiam/confirm 200'),
+          ) &&
           seen.has(site + '/api/auth/oidc/callback 303') &&
           !seen.has(cloud + '/login 200') &&
           !seen.has(site + '/oauth/authorize 200'),
-        'M2 Web SSO without second login or consent',
+        direct
+          ? 'Direct Web SSO without second login or consent'
+          : 'M2 Web SSO without second login or consent',
       )
       return id
     }
@@ -204,7 +215,7 @@ async function run(browser, options) {
       'console logout invalidates device A only',
     )
   }
-  if (options.mode === 'web') await cloudLogout()
+  if (options.mode === 'web' || direct) await cloudLogout()
   else
     await oauth(
       a,
@@ -435,6 +446,10 @@ async function oauth(device, cloudLogout, api, { site, issuer }) {
 async function main() {
   const config = JSON.parse(readFileSync(0, 'utf8'))
   const sites = { cloud: 'ai-cloud-auth', issuer: 'oiam', site: 'yaji' }
+  if (config.mode === 'direct') {
+    if (config.issuer !== config.cloud + '/api/id') throw new Error()
+    delete sites.issuer
+  }
   const pins = Object.entries(sites).map(([field, host]) => {
     const origin = new URL(config[field])
     if (

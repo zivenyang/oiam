@@ -214,7 +214,7 @@ class Protocol:
             return await c.post(self.resource, headers=headers, json=body)
 
 
-async def tools(p, token):
+async def tools(p, token, *, direct=False):
     async def counts():
         return tuple(
             await p.lab.rp_db.fetchrow(
@@ -240,7 +240,9 @@ async def tools(p, token):
         ("yaji_create_work", {"title": "test"}),
     ]:
         response = await p.rpc(token, tool, args)
-        assert response.status_code == 200 and response.json().get("error")
+        forbidden = tool not in {"yaji_whoami", "yaji_list_my_works"}
+        expected = 403 if direct and forbidden else 200
+        assert response.status_code == expected and response.json()["error"]["code"] == -32602
     assert before == await counts()
     note(
         "PASS five discovery profiles, only whoami/list_my_works; 7 invalid or non-read calls denied, Web API 401, business, read and label counts unchanged"
