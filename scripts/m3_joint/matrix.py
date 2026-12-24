@@ -44,7 +44,22 @@ def check_cloud(root):
         ".py",
         {
             "045_connector_identity.py": "a21aead9c63ef8542aa0395e253ea2230a1fe6500555ef895ff7241637529ef7",
+            "046_reviewed_writes.py": "6681ac8ed10eea1655d2211466d136ec37c51d66152dfa8e1122f1721800ffad",
         },
+    )
+
+
+async def verify_read_only(cloud, rp):
+    assert await cloud.fetchval("select version_num from alembic_version") == "046"
+    assert await cloud.fetchval("select count(*) from alembic_version") == 1
+    assert await rp.fetchval("select max(version) from schema_migrations") == 44
+    assert not await cloud.fetchval(
+        "select exists(select from yaji_write_decisions) or exists(select from yaji_write_streams)"
+        " or exists(select from yaji_write_events) or exists(select from yaji_write_families)"
+    )
+    assert not await rp.fetchval(
+        "select exists(select from write_registrations) or exists(select from write_tokens)"
+        " or exists(select from reviewed_steps)"
     )
 
 
@@ -78,6 +93,7 @@ if __name__ == "__main__":
         {
             "0042_identity.sql": "de78913d926ce43d7d94e13350206f78dd566b9e4a1a8d77798c47eeee6e53d8",
             "0043_identity_transition.sql": "eac8df7454857c9483ac25f4bf9fd3c221a2de6e9959a051265a090124a01ac0",
+            "0044_reviewed_write.sql": "6b68bcf26dae96f8c1192cc4b1a3355c425b6ad59e1a5ff70eb3da04db228d18",
         },
     )
-    print("M3.5 migration sources intact: 044 + 045 / 010 + 011 / 0041 + 0042 + 0043")
+    print("M3.5 migration sources intact: 044 + 045 + 046 / 010 + 011 / 0041 + 0042 + 0043 + 0044")

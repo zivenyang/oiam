@@ -27,6 +27,20 @@ func TestM4Examples(t *testing.T) {
 		}
 		return m[field]
 	}
+	var paths map[string]string
+	mustPaths := map[string]string{
+		"delegation-capabilities": v3.CapabilityPath, "review-context": v3.ContextPath, "review-status": v3.ReviewPath,
+		"review-facts": v3.FactsPath, "review-receipt": v3.ReceiptPath, "decision-status": v3.DecisionPath,
+		"delegations": v3.DelegationPath, "access-status": v3.AccessPath,
+	}
+	if err := json.Unmarshal(examples["paths"], &paths); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range mustPaths {
+		if paths[name] != want {
+			t.Fatalf("wrong route for %s", name)
+		}
+	}
 	var req v3.Request
 	var preview v3.ContextRequest
 	var review v3.Review
@@ -118,7 +132,7 @@ func TestM4Examples(t *testing.T) {
 		}
 		b, _ := json.Marshal(m)
 		var q v3.Request
-		if closedWrite(bytes.NewReader(b), &q) && q.Binding.Valid() {
+		if closedWrite(bytes.NewReader(b), &q) && q.Valid() {
 			t.Fatal("invalid constraint accepted")
 		}
 	}

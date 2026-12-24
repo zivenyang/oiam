@@ -17,6 +17,7 @@ const (
 	Profile        = "yaji-reviewed-write-v3"
 	Purpose        = "reviewed_write"
 	ContextPath    = "/internal/v3/review-context"
+	FactsPath      = "/internal/v3/review-facts"
 	ReviewPath     = "/internal/v3/review-status"
 	CapabilityPath = "/internal/v3/delegation-capabilities"
 	DecisionPath   = "/internal/v3/decision-status"
@@ -110,6 +111,13 @@ type Request struct {
 	Interaction
 	v1.Target
 	Binding
+}
+
+// Keep malformed requests out of the durable issuance-key namespace.
+// A well-formed but unregistered target is a separate authorization failure.
+func (q Request) Valid() bool {
+	return q.Interaction.Valid() && q.Binding.Valid() && q.ClientID != "" &&
+		q.Resource != "" && q.Scope != "" && q.Purpose != ""
 }
 
 type Delegation struct {

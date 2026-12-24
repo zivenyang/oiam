@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +86,7 @@ func TestM4IsolationAndOutages(t *testing.T) {
 	f.post(t, f.gateway, v1.DelegationPath, rand.Text(), q, nil, 400)
 	f.post(t, f.gateway, v3.DelegationPath, rand.Text(), f.read, nil, 400)
 	for _, change := range []func(*v3.Request){
-		func(x *v3.Request) { x.TurnID = rand.Text() }, func(x *v3.Request) { x.LoginSID = rand.Text() }, func(x *v3.Request) { x.WorkspaceID = rand.Text() },
+		func(x *v3.Request) { x.TurnID = rand.Text() }, func(x *v3.Request) { x.LoginSID = rand.Text() }, func(x *v3.Request) { x.WorkspaceID = rand.Text() }, func(x *v3.Request) { x.ConversationID = rand.Text() },
 		func(x *v3.Request) { x.Resource += "/" }, func(x *v3.Request) { x.ClientID = "yaji-web" }, func(x *v3.Request) { x.Scope = "yaji:read" }, func(x *v3.Request) { x.Purpose = "read" },
 		func(x *v3.Request) { x.Constraints.Target.Intent = strings.Repeat("f", 64) }, func(x *v3.Request) { x.Constraints.Snapshot.Basis = strings.Repeat("e", 64) },
 		func(x *v3.Request) { x.Generation++ }, func(x *v3.Request) { x.WriteGeneration++ }, func(x *v3.Request) { x.Epoch++ }, func(x *v3.Request) { x.Deadline++ },
@@ -94,7 +95,7 @@ func TestM4IsolationAndOutages(t *testing.T) {
 		change(&bad)
 		f.post(t, f.gateway, v3.DelegationPath, rand.Text(), bad, nil, 403)
 	}
-	for _, switcher := range []func(bool){f.peers.legacy.Store, f.peers.down.Store, f.peers.badHash.Store, f.unavailable.Store, f.peers.slow.Store} {
+	for _, switcher := range []func(bool){f.peers.legacy.Store, f.peers.down.Store, f.peers.badHash.Store, f.peers.cacheable.Store, f.unavailable.Store, f.peers.slow.Store} {
 		switcher(true)
 		key := rand.Text()
 		f.post(t, f.gateway, v3.DelegationPath, key, q, nil, 503)
@@ -247,4 +248,54 @@ func TestM4StopDuringUse(t *testing.T) {
 	if res.StatusCode != 200 || out.Active || out.AccessRequest != nil {
 		t.Fatal("stale write survived policy cycle")
 	}
+}
+
+func TestM4DecisionBoundary(t *testing.T) {
+	f := newWrite(t, "local")
+	f.stop()
+	t.Setenv("OIAM_DATABASE_URL", os.Getenv("OIAM_DATABASE_URL")+"&pool_max_conns=1")
+	f.start(t)
+	f.policy(t, "draft", true)
+	review, steps := f.beginWrite(t, "draft")
+	q := steps[0]
+	key := rand.Text()
+	for _, field := range []string{"client_id", "resource", "purpose", "scope"} {
+		b, err := json.Marshal(q)
+		mustM2(t, err)
+		var bad map[string]any
+		mustM2(t, json.Unmarshal(b, &bad))
+		bad[field] = ""
+		f.post(t, f.gateway, v3.DelegationPath, key, bad, nil, 400)
+	}
+	f.post(t, f.gateway, v3.DelegationPath, q.Constraints.Key, q, nil, 400)
+	f.checkDB(t, "SELECT NOT EXISTS(SELECT FROM delegation_requests)")
+	f.confirmWrite(review, q)
+
+	// Readiness requires the sole daemon connection while decision-status
+	// is in flight. An idle transaction check alone misses a borrowed pool slot.
+	check := func() {
+		resp, err := f.public.Get(f.issuer + "/readyz")
+		if err != nil {
+			t.Error("readiness blocked by decision lookup")
+			return
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Error("pool exhausted during decision lookup")
+		}
+	}
+	f.peers.beforeDecision.Store(&check)
+	var out v3.Delegation
+	f.post(t, f.gateway, v3.DelegationPath, key, q, &out, 200)
+	if f.peers.beforeDecision.Load() != nil {
+		t.Fatal("decision not checked")
+	}
+	a, _ := f.verify(t, q, out)
+	f.peers.clockOffset.Store(-10)
+	f.post(t, f.yaji, v3.AccessPath, "", a, nil, 503)
+	f.peers.clockOffset.Store(2)
+	// A positive response inside clock tolerance cannot extend a proof.
+	_, err := f.store.Pool.Exec(f.ctx, "UPDATE delegation_requests SET assertion_expiry=$1 WHERE issued", time.Unix(time.Now().Unix()+2, 0))
+	mustM2(t, err)
+	f.accessWrite(t, a, false)
 }

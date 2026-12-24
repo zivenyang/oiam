@@ -37,7 +37,7 @@ trap 'exit 1' HUP INT TERM
 export HOME="$work" TMPDIR="$work" TEST_ROOT="$work" PYTHONDONTWRITEBYTECODE=1
 cd "$work"
 # Reuse the official rollback assertions and synthetic data, including the concurrent logout.
-# Build the historical 044 and current 045 applications separately.
+# Build the historical 044 and pinned 045 applications separately.
 "$venv/python" - "$cloud/backend/scripts/verify_oiam_rollback.sh" <<'PY'
 from pathlib import Path
 import sys
@@ -47,19 +47,15 @@ fixture = source.split(marker + '\n', 1)[1].split('\nPY\n', 1)[0]
 assert "data['legacy']" in fixture and "data.setdefault('events'" in fixture
 Path('fixture.py').write_text(fixture + '\n')
 PY
-for ref in 3310f2a2 36ec7f96 ce95732d 6f4c2879 5a417f33; do
+for ref in 3310f2a2 36ec7f96 ce95732d 6f4c2879 5a417f33 6892cbea; do
     mkdir "$ref"
     git -C "$cloud" archive "$ref" backend/app backend/alembic backend/alembic.ini | tar -xf - -C "$ref"
 done
 # The initial 045 commit alone mishandles pending events without an issuer.
 bash "$cloud/scripts/export-identity-compat.sh" "$work/compat045"
 [[ $(shasum -a 256 compat045/backend/app/oiam/outbox.py | cut -d' ' -f1) == b998c8abee53ec9f220b6daef50217c2db5ed07c8607e0e2ffeebeee7c3c3d02 ]]
-mkdir -p current/backend
-cp "$cloud/backend/alembic.ini" current/backend/
-rsync -r --exclude='__pycache__' --include='*/' --include='*.py' --exclude='*' \
-    "$cloud/backend/app" "$cloud/backend/alembic" current/backend/
 diff -qr -x .gitkeep ce95732d/backend/alembic/versions 5a417f33/backend/alembic/versions
-diff -qr -x .gitkeep compat045/backend/alembic/versions current/backend/alembic/versions
+diff -qr -x .gitkeep compat045/backend/alembic/versions 6892cbea/backend/alembic/versions
 postgres --version
 initdb -D "$work/db" -U rehearsal --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C >/dev/null
 pg_ctl -D "$work/db" -l "$work/postgres.log" -o "-k $work -h ''" -w start >/dev/null
@@ -119,9 +115,9 @@ set -E
     check_stage rollback    ce95732d 044
     check_stage reapply     5a417f33 044
     check_stage C045        compat045 045
-    check_stage M3.5        current   045
+    check_stage M3.5        6892cbea  045
     check_stage rollback045 compat045 045
-    check_stage reapply045  current   045
+    check_stage reapply045  6892cbea  045
     echo 'PASS data preserved, two undelivered event IDs stable, revoked logins refused, compatibility login retained'
 
     # Dedicated DB for the official dual-outbox fixture. Keep the original 044 data checks intact.
@@ -141,11 +137,11 @@ PY
     export DATABASE_URL="postgresql+asyncpg://rehearsal@/dual?host=$work"
     unset OIAM_ISSUER
     stage=dual
-    for pair in 0:5a417f33 1:compat045 2:current 3:compat045 4:current; do
+    for pair in 0:5a417f33 1:compat045 2:6892cbea 3:compat045 4:6892cbea; do
         cd "$work/${pair#*:}/backend"
         "$venv/alembic" upgrade head
         STEP=${pair%:*} "$venv/python" "$work/probe.py"
     done
-    echo 'PASS 044 -> 045 compatibility -> current -> compatibility -> current: both outboxes, no delivery for empty issuer (mock transport)'
+    echo 'PASS 044 -> 045 compatibility -> 6892cbea -> compatibility -> 6892cbea: both outboxes, no delivery for empty issuer (mock transport)'
 } 2>"$work/stages.log"
 REHEARSAL

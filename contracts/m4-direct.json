@@ -1,0 +1,1251 @@
+{
+  "profile": "yaji-direct-reviewed-write-v1",
+  "paths": {
+    "review-context": "/internal/direct/write/v1/review-context",
+    "review-status": "/internal/direct/write/v1/review-status",
+    "delegation-capabilities": "/internal/direct/write/v1/delegation-capabilities",
+    "review-facts": "/internal/direct/write/v1/review-facts",
+    "review-receipt": "/internal/direct/write/v1/review-receipt",
+    "delegations": "/internal/direct/write/v1/delegations",
+    "access-status": "/internal/direct/write/v1/access-status",
+    "identity-events": "/internal/direct/write/v1/identity-events",
+    "reconcile": "/internal/direct/write/v1/reconcile"
+  },
+  "cloud": {
+    "issuer": "https://cloud.example.test/id",
+    "as_issuer": "https://works.example.test",
+    "token_endpoint": "https://works.example.test/oauth/token",
+    "resource": "https://works.example.test/mcp",
+    "subjects": [
+      "P-A9m:7"
+    ],
+    "methods": [
+      "password",
+      "ldap",
+      "unigate"
+    ],
+    "profile": "yaji-direct-reviewed-write-v1",
+    "client_id": "lotus-writer",
+    "purpose": "reviewed_write",
+    "user_kid": "write-user-1",
+    "client_kid": "writer-1",
+    "source_origin": "https://write.cloud.example.test",
+    "receiver_origin": "https://write.works.example.test",
+    "gateway_dns": "gateway.cloud.example.test",
+    "families": [
+      "draft"
+    ],
+    "provision": "allowlisted-member",
+    "local": {
+      "ca_ref": "write-pair-ca",
+      "source_tls_ref": "write-source",
+      "gateway_tls_ref": "write-gateway",
+      "user_key_ref": "write-user",
+      "client_key_ref": "writer"
+    }
+  },
+  "yaji": {
+    "issuer": "https://cloud.example.test/id",
+    "as_issuer": "https://works.example.test",
+    "token_endpoint": "https://works.example.test/oauth/token",
+    "resource": "https://works.example.test/mcp",
+    "subjects": [
+      "P-A9m:7"
+    ],
+    "methods": [
+      "password",
+      "ldap",
+      "unigate"
+    ],
+    "profile": "yaji-direct-reviewed-write-v1",
+    "client_id": "lotus-writer",
+    "purpose": "reviewed_write",
+    "user_kid": "write-user-1",
+    "client_kid": "writer-1",
+    "source_origin": "https://write.cloud.example.test",
+    "receiver_origin": "https://write.works.example.test",
+    "gateway_dns": "gateway.cloud.example.test",
+    "families": [
+      "draft"
+    ],
+    "provision": "allowlisted-member",
+    "local": {
+      "ca_ref": "write-pair-ca",
+      "receiver_tls_ref": "write-receiver",
+      "user_jwks_ref": "write-user-public",
+      "client_jwks_ref": "writer-public"
+    }
+  },
+  "state": {
+    "now": 1800000000,
+    "actor": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3
+    },
+    "generation": 8,
+    "family_generation": 4,
+    "issuer_epoch": 2,
+    "decision_expires_at": 1800000180,
+    "interaction": {
+      "login_sid": "device-A-synthetic-0001",
+      "workspace_id": "workspace-A",
+      "conversation_id": "conversation-A",
+      "turn_id": "chat-42"
+    },
+    "method": "password",
+    "member_id": "usr_demo",
+    "admitted": true,
+    "active": true,
+    "interactive": true,
+    "confirmed": true,
+    "withdrawn": false,
+    "bound": true,
+    "delegated": true,
+    "family_enabled": true,
+    "session_expires_at": 1800000420,
+    "decision_id": "direct-decision-draft-00001",
+    "approved_snapshot": {
+      "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+      "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+    },
+    "parent_state": "committed",
+    "assertion_jti": "direct-write-proof-user-00001",
+    "consumed": [],
+    "available": true,
+    "blocked": false,
+    "versions": 0,
+    "private": true,
+    "issue_key_used": false,
+    "before_use": {},
+    "after_final_revoke": false
+  },
+  "draft": {
+    "name": "draft",
+    "basis": {
+      "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+      "visibility": "private"
+    },
+    "payload": {
+      "work": {
+        "title": "本周周报",
+        "kind": "doc",
+        "allowFork": false
+      },
+      "version": {
+        "semver": "v1.0.0",
+        "publish": false,
+        "license": {
+          "kind": "all-rights-reserved"
+        },
+        "creation": {},
+        "files": [
+          {
+            "path": "report.md",
+            "encoding": "utf8",
+            "content": "完成三项检查。\n"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "constraints": {
+          "decision_id": "direct-decision-draft-00001",
+          "operation": "draft.create",
+          "target": {
+            "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98"
+          },
+          "snapshot": {
+            "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+            "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+          },
+          "idempotency_key": "m4-c863a39afb5db2a534d59bd64c0620f1e8a6666ba367a67fb82de5ba093ff5ef"
+        },
+        "call": {
+          "name": "yaji_create_work",
+          "arguments": {
+            "title": "本周周报",
+            "kind": "doc",
+            "allowFork": false,
+            "idempotency_key": "m4-c863a39afb5db2a534d59bd64c0620f1e8a6666ba367a67fb82de5ba093ff5ef"
+          }
+        },
+        "receipt": {
+          "operationId": "op_direct_work",
+          "work_id": "wk_sample"
+        }
+      },
+      {
+        "constraints": {
+          "decision_id": "direct-decision-draft-00001",
+          "operation": "draft.version",
+          "target": {
+            "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+            "work_id": "wk_sample",
+            "operation_id": "op_direct_work"
+          },
+          "snapshot": {
+            "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+            "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+          },
+          "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+        },
+        "call": {
+          "name": "yaji_create_version",
+          "arguments": {
+            "workId": "wk_sample",
+            "semver": "v1.0.0",
+            "publish": false,
+            "license": {
+              "kind": "all-rights-reserved"
+            },
+            "creation": {},
+            "files": [
+              {
+                "path": "report.md",
+                "encoding": "utf8",
+                "content": "完成三项检查。\n"
+              }
+            ],
+            "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+          }
+        },
+        "receipt": {
+          "operationId": "op_direct_version",
+          "work_id": "wk_sample",
+          "version_id": "ver_sample",
+          "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      }
+    ]
+  },
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Request-ID": "write-sample",
+    "Idempotency-Key": "direct-issue-synthetic-01"
+  },
+  "review-context": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "login_sid": "device-A-synthetic-0001",
+      "workspace_id": "workspace-A",
+      "conversation_id": "conversation-A",
+      "turn_id": "chat-42",
+      "operation": "draft.create",
+      "target": {
+        "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98"
+      }
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "decision_id": "direct-decision-draft-00001"
+    }
+  },
+  "review-status": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "operation": "draft.create",
+      "target": {
+        "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98"
+      },
+      "decision_id": "direct-decision-draft-00001"
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "decision_id": "direct-decision-draft-00001",
+      "active": true,
+      "checked_at": 1800000000
+    }
+  },
+  "review-facts": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "operation": "draft.create",
+      "target": {
+        "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98"
+      },
+      "decision_id": "direct-decision-draft-00001",
+      "kind": "preview"
+    },
+    "response": {
+      "member_id": "",
+      "basis": {
+        "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+        "visibility": "private"
+      }
+    }
+  },
+  "delegation-capabilities": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "iss": "https://cloud.example.test/id",
+      "operation": "draft.version",
+      "scope": "yaji:publish"
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "iss": "https://cloud.example.test/id",
+      "operation": "draft.version",
+      "scope": "yaji:publish"
+    }
+  },
+  "review-receipt": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "previous_key": "m4-c863a39afb5db2a534d59bd64c0620f1e8a6666ba367a67fb82de5ba093ff5ef",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      }
+    },
+    "response": {
+      "active": true,
+      "checked_at": 1800000000,
+      "request_hash": "6e3907ec8db12ab54d193c99a7a20b918a31a50f9f0025c33810749e96241727"
+    }
+  },
+  "delegations": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "scope": "yaji:publish",
+      "purpose": "reviewed_write",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "interaction_hash": "2d747c6af7ef4770ee41cd77d2e511b5ef50b2fa7c778bab6c7fddd35611f475",
+      "login_sid": "device-A-synthetic-0001",
+      "workspace_id": "workspace-A",
+      "conversation_id": "conversation-A",
+      "turn_id": "chat-42"
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "decision_id": "direct-decision-draft-00001",
+      "assertion": "USER_JWT",
+      "expires_at": 1800000060
+    }
+  },
+  "assertion": {
+    "header": {
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "write-user-1"
+    },
+    "claims": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "scope": "yaji:publish",
+      "purpose": "reviewed_write",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "interaction_hash": "2d747c6af7ef4770ee41cd77d2e511b5ef50b2fa7c778bab6c7fddd35611f475",
+      "iat": 1800000000,
+      "exp": 1800000060,
+      "aud": "https://works.example.test/oauth/token",
+      "jti": "direct-write-proof-user-00001"
+    }
+  },
+  "client_assertion": {
+    "header": {
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "writer-1"
+    },
+    "claims": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "lotus-writer",
+      "sub": "lotus-writer",
+      "iat": 1800000000,
+      "exp": 1800000055,
+      "aud": "https://works.example.test/oauth/token",
+      "jti": "direct-write-proof-client-02",
+      "user_jti": "direct-write-proof-user-00001"
+    }
+  },
+  "exchange": {
+    "request": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "USER_JWT",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "scope": "yaji:publish",
+      "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      "client_assertion": "CLIENT_JWT"
+    },
+    "response": {
+      "access_token": "OPAQUE_TOKEN",
+      "token_type": "Bearer",
+      "expires_in": 55,
+      "scope": "yaji:publish",
+      "resource": "https://works.example.test/mcp",
+      "member_id": "usr_demo"
+    }
+  },
+  "access-status": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "scope": "yaji:publish",
+      "purpose": "reviewed_write",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "interaction_hash": "2d747c6af7ef4770ee41cd77d2e511b5ef50b2fa7c778bab6c7fddd35611f475",
+      "stage": "exchange",
+      "assertion_jti": "direct-write-proof-user-00001"
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "scope": "yaji:publish",
+      "purpose": "reviewed_write",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "interaction_hash": "2d747c6af7ef4770ee41cd77d2e511b5ef50b2fa7c778bab6c7fddd35611f475",
+      "stage": "exchange",
+      "assertion_jti": "direct-write-proof-user-00001",
+      "active": true,
+      "checked_at": 1800000000,
+      "expires_at": 1800000060
+    }
+  },
+  "use": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "scope": "yaji:publish",
+      "purpose": "reviewed_write",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "interaction_hash": "2d747c6af7ef4770ee41cd77d2e511b5ef50b2fa7c778bab6c7fddd35611f475",
+      "stage": "use",
+      "assertion_jti": "direct-write-proof-user-00001"
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "login_sid": "device-A-synthetic-0001",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "generation": 8,
+      "family_generation": 4,
+      "issuer_epoch": 2,
+      "decision_expires_at": 1800000180,
+      "scope": "yaji:publish",
+      "purpose": "reviewed_write",
+      "constraints": {
+        "decision_id": "direct-decision-draft-00001",
+        "operation": "draft.version",
+        "target": {
+          "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98",
+          "work_id": "wk_sample",
+          "operation_id": "op_direct_work"
+        },
+        "snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "cc4241816b3365e795f7079c6e9316deb82d397c3df9010df6f4cb2d22deafdb"
+        },
+        "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "interaction_hash": "2d747c6af7ef4770ee41cd77d2e511b5ef50b2fa7c778bab6c7fddd35611f475",
+      "stage": "use",
+      "assertion_jti": "direct-write-proof-user-00001",
+      "active": true,
+      "checked_at": 1800000000,
+      "expires_at": 1800000060
+    }
+  },
+  "inactive": {
+    "active": false,
+    "checked_at": 1800000000
+  },
+  "result": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "operation": "draft.create",
+      "target": {
+        "intent": "21c41b09350156a86d0016c0cf94ec804ed2452ec30cac7f63d55ae0eb966f98"
+      },
+      "decision_id": "direct-decision-draft-00001",
+      "kind": "result",
+      "idempotency_key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+    },
+    "response": {
+      "member_id": "usr_demo",
+      "state": "committed",
+      "receipt": {
+        "operationId": "op_direct_version",
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      }
+    }
+  },
+  "identity-events": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "iss": "https://cloud.example.test/id",
+      "sub": "P-A9m:7",
+      "seq": 9,
+      "event_id": "write-event-9",
+      "occurred_at": 1800000003,
+      "type": "family.changed",
+      "family": "draft",
+      "family_generation": 5
+    },
+    "response": {
+      "event_id": "write-event-9",
+      "seq": 9,
+      "result": "applied"
+    }
+  },
+  "reconcile": {
+    "request": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "iss": "https://cloud.example.test/id",
+      "after_seq": 8
+    },
+    "response": {
+      "profile": "yaji-direct-reviewed-write-v1",
+      "client_id": "lotus-writer",
+      "resource": "https://works.example.test/mcp",
+      "iss": "https://cloud.example.test/id",
+      "after_seq": 8,
+      "head_seq": 9
+    }
+  },
+  "cases": [
+    {
+      "name": "private-first-version",
+      "patch": {},
+      "expect": "ok"
+    },
+    {
+      "name": "no-active",
+      "patch": {
+        "state.active": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-interactive",
+      "patch": {
+        "state.interactive": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-confirmed",
+      "patch": {
+        "state.confirmed": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-bound",
+      "patch": {
+        "state.bound": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-admitted",
+      "patch": {
+        "state.admitted": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-delegated",
+      "patch": {
+        "state.delegated": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-family_enabled",
+      "patch": {
+        "state.family_enabled": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "withdrawn",
+      "patch": {
+        "state.withdrawn": true
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "blocked",
+      "patch": {
+        "state.blocked": true
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-authority",
+      "patch": {
+        "state.available": false
+      },
+      "expect": "temporarily_unavailable"
+    },
+    {
+      "name": "new-login",
+      "patch": {
+        "state.actor.login_sid": "device-B-synthetic-0002"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "different-login_sid",
+      "patch": {
+        "state.interaction.login_sid": "different"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "different-workspace_id",
+      "patch": {
+        "state.interaction.workspace_id": "different"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "different-conversation_id",
+      "patch": {
+        "state.interaction.conversation_id": "different"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "different-turn_id",
+      "patch": {
+        "state.interaction.turn_id": "different"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "restore-generation",
+      "patch": {
+        "state.generation": 10
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "restore-family_generation",
+      "patch": {
+        "state.family_generation": 6
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "restore-issuer_epoch",
+      "patch": {
+        "state.issuer_epoch": 4
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "new-subject_version",
+      "patch": {
+        "state.actor.subject_version": 8
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "new-policy_version",
+      "patch": {
+        "state.actor.policy_version": 4
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "confirmed-content",
+      "patch": {
+        "state.approved_snapshot.payload": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "confirmed-facts",
+      "patch": {
+        "state.approved_snapshot.basis": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-private-target",
+      "patch": {
+        "state.private": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "already-versioned",
+      "patch": {
+        "state.versions": 1
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "no-commit",
+      "patch": {
+        "state.parent_state": "pending"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "receipt-down",
+      "patch": {
+        "review-receipt.response.request_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "expect": "temporarily_unavailable"
+    },
+    {
+      "name": "old-read-peer",
+      "patch": {
+        "delegation-capabilities.response.profile": "yaji-direct-read-v1"
+      },
+      "expect": "temporarily_unavailable"
+    },
+    {
+      "name": "old-profile",
+      "patch": {
+        "assertion.claims.profile": "yaji-direct-read-v1"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "central-claim",
+      "patch": {
+        "assertion.claims.platform_sid": "00000000-0000-4000-8000-000000000001"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "wrong-issuer",
+      "patch": {
+        "assertion.claims.iss": "https://issuer.example.test"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "wrong-instance",
+      "patch": {
+        "exchange.request.resource": "https://other.example.test/mcp"
+      },
+      "expect": "invalid_target"
+    },
+    {
+      "name": "reader-scope",
+      "patch": {
+        "exchange.request.scope": "yaji:read"
+      },
+      "expect": "invalid_scope"
+    },
+    {
+      "name": "wrong-audience",
+      "patch": {
+        "assertion.claims.aud": "https://works.example.test/mcp"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "client-not-bound",
+      "patch": {
+        "client_assertion.claims.user_jti": null
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "same-jti",
+      "patch": {
+        "client_assertion.claims.jti": "direct-write-proof-user-00001"
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "replayed-user",
+      "patch": {
+        "state.consumed": [
+          "direct-write-proof-user-00001"
+        ]
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "replayed-client",
+      "patch": {
+        "state.consumed": [
+          "direct-write-proof-client-02"
+        ]
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "overlong",
+      "patch": {
+        "assertion.claims.exp": 1800000061
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "expired-proof",
+      "patch": {
+        "state.now": 1800000060
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "expired-decision",
+      "patch": {
+        "state.now": 1800000180
+      },
+      "expect": "expired"
+    },
+    {
+      "name": "repeated-issue",
+      "patch": {
+        "state.issue_key_used": true
+      },
+      "expect": "already_used"
+    },
+    {
+      "name": "business-key-as-issue",
+      "patch": {
+        "headers.Idempotency-Key": "m4-1b9bf8c5264b58d335d30aec4d7e8c9f590613f07b7b98e362a0f6a8e480040d"
+      },
+      "expect": "invalid_request"
+    },
+    {
+      "name": "missing-use-proof",
+      "patch": {
+        "use.request.assertion_jti": null
+      },
+      "expect": "invalid_request"
+    },
+    {
+      "name": "different-use",
+      "patch": {
+        "use.request.family_generation": 8
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "status-timeout",
+      "patch": {
+        "use.response.checked_at": 1799999990
+      },
+      "expect": "temporarily_unavailable"
+    },
+    {
+      "name": "wrong-member",
+      "patch": {
+        "exchange.response.member_id": "usr_other"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "another-tool",
+      "patch": {
+        "draft.steps.1.call.name": "yaji_publish_version"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "changed-document",
+      "patch": {
+        "draft.steps.1.call.arguments.files.0.content": "changed"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "auto-publish",
+      "patch": {
+        "draft.steps.1.call.arguments.publish": true
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "unknown",
+      "patch": {
+        "result.response.state": "unknown",
+        "result.response.receipt": null
+      },
+      "expect": "stop"
+    },
+    {
+      "name": "pending",
+      "patch": {
+        "result.response.state": "pending",
+        "result.response.receipt": null
+      },
+      "expect": "stop"
+    },
+    {
+      "name": "not-committed",
+      "patch": {
+        "result.response.state": "failed",
+        "result.response.receipt": null
+      },
+      "expect": "stop"
+    },
+    {
+      "name": "lost-result-wrong-key",
+      "patch": {
+        "result.request.idempotency_key": "m4-c863a39afb5db2a534d59bd64c0620f1e8a6666ba367a67fb82de5ba093ff5ef"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "wrong-commit",
+      "patch": {
+        "result.response.receipt.operationId": "op_unknown"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "unregistered-client",
+      "patch": {
+        "yaji.client_id": "lotus-reader"
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "untrusted-issuer",
+      "patch": {
+        "yaji.issuer": "https://other.example.test"
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "oidc-only",
+      "patch": {
+        "state.method": "oidc",
+        "state.bound": false
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "unexpected-client-key",
+      "patch": {
+        "client_assertion.header.kid": "write-user-1"
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "old-parent",
+      "patch": {
+        "draft.steps.0.receipt.operationId": "op_other"
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "task-substitution",
+      "patch": {
+        "assertion.claims.constraints.operation": "publish.advance"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "read-token-lifetime",
+      "patch": {
+        "exchange.response.expires_in": 300
+      },
+      "expect": "access_denied"
+    },
+    {
+      "name": "extra-use-field",
+      "patch": {
+        "use.request.mode": "delegation"
+      },
+      "expect": "invalid_request"
+    },
+    {
+      "name": "false-positive",
+      "patch": {
+        "access-status.response.constraints.target.work_id": "wk_other"
+      },
+      "expect": "temporarily_unavailable"
+    },
+    {
+      "name": "withdraw-between-exchange-and-use",
+      "patch": {
+        "state.before_use.withdrawn": true
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "new-turn-before-use",
+      "patch": {
+        "state.before_use.interactive": false
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "family-cycle-before-use",
+      "patch": {
+        "state.before_use.family_generation": 6
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "parent-cycle-before-use",
+      "patch": {
+        "state.before_use.generation": 10
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "restart-before-use",
+      "patch": {
+        "state.before_use.issuer_epoch": 3
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "lost-authority-at-use",
+      "patch": {
+        "state.before_use.available": false
+      },
+      "expect": "temporarily_unavailable"
+    },
+    {
+      "name": "before-use-login-revoked",
+      "patch": {
+        "state.before_use.active": false
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "use-after-proof-expires",
+      "patch": {
+        "state.before_use.now": 1800000060
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "changed-body-before-use",
+      "patch": {
+        "state.before_use.approved_snapshot": {
+          "basis": "1ed36a17188f1a5b20f390ed83f5ac9f1862b593a48a7f2a23619249ff16d168",
+          "payload": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "expect": "inactive"
+    },
+    {
+      "name": "in-flight-after-final",
+      "patch": {
+        "state.after_final_revoke": true
+      },
+      "expect": "audit_only"
+    },
+    {
+      "name": "bound-enterprise",
+      "patch": {
+        "state.method": "oidc",
+        "cloud.methods": [
+          "oidc"
+        ],
+        "yaji.methods": [
+          "oidc"
+        ]
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "non-integer-generation",
+      "patch": {
+        "use.request.generation": true
+      },
+      "expect": "invalid_request"
+    },
+    {
+      "name": "changed-form",
+      "patch": {
+        "exchange.request.refresh_token": "no"
+      },
+      "expect": "invalid_request"
+    },
+    {
+      "name": "inactive-at-use",
+      "patch": {
+        "use.response": {
+          "active": false,
+          "checked_at": 1800000000
+        }
+      },
+      "expect": "inactive"
+    }
+  ]
+}

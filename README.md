@@ -10,7 +10,7 @@ oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平�
 
 [M3.5 双边直连与五种部署验收](docs/m3.5.md) · [直连契约](contracts/m3.5.md) · [配置和共享向量](contracts/m3.5.json)。运行 `make m3.5` 独立检查契约和合成对端。运行 `make m3.5 SCENARIO=all` 执行[五种部署联合验收](docs/verification/m3.5-joint-20261224/README.md)。
 
-[M4 受控写入与独立验收](docs/m4.md) · [M4 操作表与正反例](contracts/m4.json)。当前仅 oiam 完成 M4，四类写入均默认关闭。三仓联调通过的是 M2 与 M3。
+[M4 受控写入与独立验收](docs/m4.md) · [集中 v3](contracts/m4-central.md) · [双边写 v1](contracts/m4-direct.md) · [两端接入清单](docs/m4-integration.md)。契约已冻结，四类写入均默认关闭。运行 `make m4-direct` 离线核对双边向量与合成对端。运行 `make m4-joint MODE=all` 验证集中与双边写入。两种路径各自通过人工和自动审批配置，详见[本机联合报告](docs/verification/m4-joint-20261224/README.md)。
 
 ## 运行和验证
 

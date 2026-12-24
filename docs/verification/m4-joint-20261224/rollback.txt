@@ -1,0 +1,12 @@
+ai-cloud HEAD f1c8aa2e3a77c49debf3ef2880030aabf0f0c4ae
+045 seed 6892cbea4453504b4274640a893b96e027652e2c
+046 compatibility d36fe5ea84834b26bab2f7f640b945a7513b9b13
+4e8e3105d6647e383f57bdb6f04b032b482690f9b7876dd6052dfcd61614a35c  backend/tests/verify_reviewed_upgrade.py
+6681ac8ed10eea1655d2211466d136ec37c51d66152dfa8e1122f1721800ffad  backend/alembic/versions/046_reviewed_writes.py
+postgres (PostgreSQL) 14.17 (Homebrew)
+MinIO sha256:d435a8054a23059612826afa14db6e318ee9a14e7f0650495ffdd84e74b993ce
+PASS 045 populated seed -> 046 compatibility (DB copy) -> 046 feature -> 046 compatibility -> 046 feature
+PASS UUID, LDAP/UniGate/OIDC bindings, workspace/chat, storage prefix and MinIO object preserved
+PASS active and legacy logins retained, revoked logins rejected, write routes only on feature builds
+PASS undelivered identity/read/write counts and stream heads, disabled policies, synthetic unknown operation and original receipt retained
+Scope: isolated backend applications and synthetic data, no queue delivery, production traffic or image downgrade

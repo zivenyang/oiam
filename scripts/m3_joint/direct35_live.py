@@ -199,15 +199,14 @@ class Pair(live.Lab):
         stack.push_async_callback(self.offline)
         await self.start("yajid")
         await matrix.verify_sql(self.rp_db, live.ROOT / "yaji/backend/migrations")
-        assert await self.cloud_db.fetchval("select version_num from alembic_version") == "045"
-        assert await self.rp_db.fetchval("select max(version) from schema_migrations") == 43
+        await matrix.verify_read_only(self.cloud_db, self.rp_db)
         stack.push_async_callback(
             live.cancel, asyncio.create_task(internal.worker(s, self.factory))
         )
         self.ws = await stack.enter_async_context(chat.transport(self.r, self.factory, self.patch))
         await self.drained()
         note(
-            "PASS direct 045 / 0043, two DBs, dedicated mTLS, registered OP and client, no platform config or binary"
+            "PASS direct 046 / 0044, two DBs, dedicated mTLS, registered OP and client, no platform config or binary"
         )
 
     async def offline(self):
@@ -532,6 +531,8 @@ async def test_direct35(runtime, signing, client, test_session_factory, monkeypa
                 await first(lab)
                 await chrome(lab)
                 await faults(lab)
+                await matrix.verify_read_only(lab.cloud_db, lab.rp_db)
+                note("PASS direct read only, no M4 registration, decision, token or step")
             except Exception as exc:
                 trace = exc.__traceback__
                 while trace:

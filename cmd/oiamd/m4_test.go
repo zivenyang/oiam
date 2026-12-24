@@ -26,10 +26,16 @@ type writePeers struct {
 	issuer                      string
 	decisions, receipts         sync.Map
 	legacy, badHash, slow, down atomic.Bool
+	cacheable                   atomic.Bool
+	clockOffset                 atomic.Int64
+	beforeDecision              atomic.Pointer[func()]
 }
 
 func (p *writePeers) answer(w http.ResponseWriter, in any, active bool) {
-	out := map[string]any{"active": active, "checked_at": time.Now().Unix()}
+	out := map[string]any{"active": active, "checked_at": time.Now().Unix() + p.clockOffset.Load()}
+	if p.cacheable.Load() {
+		w.Header().Set("Cache-Control", "public")
+	}
 	if active {
 		out["request_hash"] = v3.Hash(in)
 	}
@@ -59,6 +65,9 @@ func (p *writePeers) auth(w http.ResponseWriter, r *http.Request) bool {
 	q.Stage = ""
 	_, ok := p.decisions.Load(q)
 	q.Stage = stage
+	if fn := p.beforeDecision.Swap(nil); fn != nil {
+		(*fn)()
+	}
 	p.answer(w, q, ok && (stage == "issue" || stage == "exchange" || stage == "use") && q.Deadline > time.Now().Unix())
 	return true
 }
@@ -100,6 +109,7 @@ type writeFixture struct {
 	read  v1.DelegationRequest
 	open  v3.ContextRequest
 	flows map[string][]v3.Constraints
+	order []string
 }
 
 func newWrite(t *testing.T, method string) *writeFixture {
@@ -118,6 +128,7 @@ func newWrite(t *testing.T, method string) *writeFixture {
 	}
 	mustM2(t, json.Unmarshal(raw, &examples))
 	for _, flow := range examples.Flows {
+		f.order = append(f.order, flow.Name)
 		for _, step := range flow.Steps {
 			f.flows[flow.Name] = append(f.flows[flow.Name], step.Constraints)
 		}
@@ -216,7 +227,8 @@ func TestM4ReviewedFlows(t *testing.T) {
 	f.policy(t, "draft", true)
 	f.post(t, f.cloud, v3.ContextPath, "", f.open, nil, 403)
 	var sid string
-	for _, flow := range []string{"draft", "comment", "publish", "finish", "share"} {
+	count := 0
+	for _, flow := range f.order {
 		family := f.flows[flow][0].Family()
 		f.policy(t, family, true)
 		review, steps := f.beginWrite(t, flow)
@@ -231,6 +243,7 @@ func TestM4ReviewedFlows(t *testing.T) {
 			f.post(t, f.gateway, v3.DelegationPath, rand.Text(), steps[1], nil, 403)
 		}
 		for i, step := range steps {
+			count++
 			f.post(t, f.gateway, v3.DelegationPath, rand.Text(), step, nil, 403)
 			decision := f.confirmWrite(review, step)
 			if i > 0 {
@@ -263,7 +276,7 @@ func TestM4ReviewedFlows(t *testing.T) {
 	if web.PlatformSID != sid || f.issue(t, f.read).PlatformSID != sid {
 		t.Fatal("M2/M3/M4 split")
 	}
-	f.checkDB(t, `SELECT (SELECT count(*) FROM write_steps)=8 AND (SELECT count(*) FROM audit_events WHERE kind='delegation.write.issued' AND constraints_hash IS NOT NULL)=8`)
+	f.checkDB(t, `SELECT (SELECT count(*) FROM write_steps)=$1 AND (SELECT count(*) FROM audit_events WHERE kind='delegation.write.issued' AND constraints_hash IS NOT NULL)=$1`, count)
 }
 
 func TestM4AdminAndRestart(t *testing.T) {

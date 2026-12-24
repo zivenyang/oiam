@@ -365,6 +365,7 @@ async def run(r, work, signing, client, monkeypatch, factory):
             db = await asyncpg.connect(user="test", database="rp", host=str(work))
             child = await start()
             try:
+                assert await db.fetchval("select max(version) from schema_migrations") == 44
                 assert not await db.fetchval("select count(*) from users")
                 previous = op.signins
                 op.exchanges.clear()
@@ -574,6 +575,8 @@ async def run(r, work, signing, client, monkeypatch, factory):
                         note(
                             "PASS direct unbind invalidates delegated tokens; enterprise Web and independent OAuth rows remain active"
                         )
+                assert not await db.fetchval("select exists(select from write_registrations)")
+                assert not await db.fetchval("select exists(select from reviewed_steps)")
             finally:
                 if child.poll() is None:
                     child.terminate()

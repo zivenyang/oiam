@@ -1,9 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser m3 m3-dev m3-joint m4 m3.5
+.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser m3 m3-dev m3-joint m4 m4-direct m3.5
 
 help:
+	@echo "make m4-joint     Real peers and browser confirmation (MODE=all|central|direct)"
 	@echo "make m3.5          Check bilateral contracts and isolated peers (SCENARIO=local by default)"
-	@echo "make m4            Check reviewed-write vectors, migration, CLI and mTLS peers"
+	@echo "make m4            Check both write profiles, migration, CLI and mTLS peers"
+	@echo "make m4-direct     Check bilateral write vectors and synthetic peers offline"
 	@echo "make m3-joint      Check sibling working trees, browser SSO, Chat, files and rollback"
 	@echo "make m3            Exercise delegation contracts, keys, CLI and mTLS with a disposable DB"
 	@echo "make m3-dev        Start the local M2 stack with read delegation enabled"
@@ -29,9 +31,22 @@ m2:
 m3:
 	@./scripts/integration.sh -v -run '^TestM3' ./...
 
-m4:
+.PHONY: m4-vectors
+m4-vectors:
 	@python3 contracts/test_m4.py
+	@python3 contracts/test_m4_direct.py
+	@python3 -B contracts/test_m4_state.py
+
+m4-direct: m4-vectors
+	@GOPROXY=off GOWORK=off GOTOOLCHAIN=local go test -mod=readonly -race -count=1 -run '^TestM4Direct' ./contracts
+
+m4: m4-vectors
 	@./scripts/integration.sh -v -run '^TestM4' ./...
+
+.PHONY: m4-joint
+MODE ?= all
+m4-joint:
+	@./scripts/m4_joint/run.sh "$(MODE)"
 
 SCENARIO ?= local
 m3.5:

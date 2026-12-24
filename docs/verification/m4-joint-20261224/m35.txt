@@ -1,0 +1,172 @@
+BEGIN cloud
+cloud passed/failed/skipped/blocked-network 327 0 0 0
+CLOUD35 | PASS FastAPI/Uvicorn lifespan, PostgreSQL 16 revision 046, RustFS bucket, no identity or market configuration
+CLOUD35 | PASS register 201, password login 200, member profile 200
+CLOUD35 | PASS create/list/read chat with one matching persisted session
+M3 | PASS isolated user-env file POST/GET 200, binary content identical
+CLOUD35 | PASS logout and invalidated session 401
+CLOUD35 | PASS shutdown
+PASS cloud standalone
+BEGIN yaji
+M3.5 | PASS Yaji standalone fresh 0044, PostgreSQL 16 + RustFS, local admin login, no upstream identity config
+M3.5 | PASS Yaji standalone self-registration yields member; member admin access 403; last-admin guard 409
+M3.5 | PASS Yaji standalone private 404, publish, anonymous fixed version 200, RustFS objects verified=3
+M3.5 | PASS Yaji standalone Chrome login, OAuth denial and consent, PKCE exchange, refresh, MCP SDK whoami, revocation
+M3.5 | PASS Yaji standalone reset and disable/enable invalidate previous sessions and preserve member ID
+PASS Yaji standalone suite (temporary resources released)
+BEGIN direct
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.007s
+
+OK
+M3.5 vectors: 55
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.042s
+
+OK
+ok  	github.com/zivenyang/oiam/contracts	1.695s
+PASS synthetic direct peers only
+24f5b465d5e4273f132439f518c5e28190340e0ed6bf38ddde479012da22a486  contracts/m3.5.md
+943a5c877ebb013d024d29223aa888dc9457600395ac44e435f20d338fa1055d  contracts/m3.5.json
+READY PostgreSQL 16 x 2 databases, RustFS 1.0.7, tmpfs
+M3.5 | PASS direct 046 / 0044, two DBs, dedicated mTLS, registered OP and client, no platform config or binary
+M3.5 | START real chat WS: 我在雅集有哪些作品？ members=0 bindings=0
+M3.5 | PASS MCP first: users 0->1, Web=0 OAuth=0, actual empty list, no prior authorization
+M3.5 | PASS next turn private card without title or body, Web ID = token member = whoami.user.id
+M3.5 | PASS synthetic LDAP and UniGate identities, real logins resolve original member and same private work
+M3.5 | PASS webfirst one new member, same Web/MCP login, private work invisible
+M3.5 | PASS concurrent one new member, same Web/MCP login, private work invisible
+M3.5 | Chrome PASS market homepage click opens OIDC, original link unchanged
+M3.5 | Chrome PASS Direct Web SSO without second login or consent
+M3.5 | Chrome PASS Yaji local logout
+M3.5 | Chrome PASS Direct Web SSO without second login or consent
+M3.5 | Chrome PASS Yaji logout retains cloud login and original member
+M3.5 | Chrome PASS market homepage click opens OIDC, original link unchanged
+M3.5 | Chrome PASS Direct Web SSO without second login or consent
+M3.5 | Chrome PASS two devices, one Web member
+M3.5 | Chrome PASS console logout invalidates device A only
+M3.5 | Chrome PASS original member retained pending decision
+M3.5 | Chrome PASS switch 取消
+M3.5 | Chrome PASS original member retained pending decision
+M3.5 | Chrome PASS switch 切换账号
+M3 | PASS five discovery profiles, only whoami/list_my_works; 7 invalid or non-read calls denied, Web API 401, business, read and label counts unchanged
+M3.5 | PASS direct logout invalidates Web + MCP for A, retains B
+M3.5 | PASS revoke/restore: no OAuth fallback, old token 401, Web retained, new chat succeeds
+M3.5 | PASS source mTLS offline: gateway, Web and existing MCP all 503; recovery 200
+M3.5 | PASS recipient outage: gateway 503, one retry pending, Web and MCP revoked in DB before next read
+M3.5 | PASS single hop delivered=5 received=5, backlog=0 blocked=0, central receipts=0
+M3.5 | PASS direct read only, no M4 registration, decision, token or step
+PASS joint suite
+PASS direct product checks
+BEGIN enterprise
+ok  	github.com/zivenyang/oiam/contracts	1.351s
+PASS synthetic enterprise OP and RPs only
+24f5b465d5e4273f132439f518c5e28190340e0ed6bf38ddde479012da22a486  contracts/m3.5.md
+943a5c877ebb013d024d29223aa888dc9457600395ac44e435f20d338fa1055d  contracts/m3.5.json
+ENTERPRISE35 PASS explicit enterprise binding retains cloud UUID and logs in using oidc
+ENTERPRISE35 PASS Chrome: one OP login, two real RPs, path issuer, pairwise non-UUID sub, standard claims only
+ENTERPRISE35 PASS independent Yaji OAuth consent: denial no code, approval code + PKCE, MCP whoami matches Web
+ENTERPRISE35 PASS enterprise Web alone gives no delegated read
+ENTERPRISE35 PASS unbound direct lookup returns 403 access_denied
+ENTERPRISE35 PASS registered direct read denied before binding, no old OAuth fallback, conflicting member denied
+ENTERPRISE35 PASS explicit Yaji administrator binding, verified cloud OIDC login and direct MCP share original Web member and private work
+ENTERPRISE35 PASS direct unbind invalidates delegated tokens; enterprise Web and independent OAuth rows remain active
+PASS enterprise product checks
+BEGIN central
+postgres:16-alpine sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+rustfs/rustfs:1.0.7 sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+user-env:latest sha256:47b79e428e880d472787e26ab618203a7363ba1f75255696e718b26de0fe8220
+M3.5 migration sources intact: 044 + 045 + 046 / 010 + 011 / 0041 + 0042 + 0043 + 0044
+oiam b79e113d9549e1d29b1c5cd663aa6c8719ad932b
+source (excluding docs/ and .env*) c91afc30be04dc76b8faa9a21211c1b8102e2a00a99f94694b73da75ba1254ae
+ai-cloud f1c8aa2e3a77c49debf3ef2880030aabf0f0c4ae
+source (excluding docs/ and .env*) 10b0d8d8fcf3b1d01c7481f7f1e5691d384b2b54cf4e8b3c4ea39bc544f12e76
+yaji 1762732c44ad7daac63652927df5f2ad7ca97ab2
+source (excluding docs/ and .env*) bc38fd85cec8f126b211dbcabb2d0a2ccd7db0bae51c2bec2ea630d52ec34d39
+9fc152b071d0f7ba054757fd6ef6de82144745934583bad0f436f267aac1c85a  oiam/contracts/README.md
+5d17f68fab13452584e6b62accb9ba7747e7983dc1c669c356d1be35332af8d1  oiam/contracts/m3.json
+READY PostgreSQL 16 x 3 databases, RustFS 1.0.7, tmpfs
+M3 | PASS callback, four internal URI identities, separate OIDC, delegation and two gateway keys
+M3 | PASS 046 / 011 / 0044, delegated_read, web SSO, fixed resource, dual CA, pilot-0
+M3 | START WebSocket: 我在雅集有哪些作品？ users=0 Web=0 bindings=0
+M3 | PASS Agent yaji_lookup -> real gateway -> oiam -> Yaji: empty items, users=1 Web=0 OAuth=0
+M3 | PASS new chat turn: owner private card, no title or body, MCP first then Web matches
+M3 | PASS detach/reconnect, secondary device, finished turn, automation denied
+M3 | PASS normal one-minute login caps MCP token; real-time expiry watch started
+M3 | PASS webfirst first use: 0 -> 1 member, exactly one platform SID, other private work hidden
+M3 | PASS parallel first use: 0 -> 1 member, exactly one platform SID, other private work hidden
+M3 | PASS same display name, two independent subjects, private work invisible to namesake
+M3 | PASS private pagination 10+1, local title filter, used and previous-turn cursors denied
+M3 | PASS idempotency 200/409, 4 concurrent exchanges exactly 1 success, both proof types individually single-use
+M3 | PASS five discovery profiles, only whoami/list_my_works; 7 invalid or non-read calls denied, Web API 401, business, read and label counts unchanged
+M3 | PASS oiam signing rotation: pending proof and new chat both work
+M3 | PASS gateway JWKS overlap and signer switch, spent proof stays spent across Yaji restart
+M3 | PASS local logout retains MCP; independent revocation covers two devices, Web retained, no legacy binding path, unused grant and pending assertion stay denied
+M3 | PASS cloud switch: Web + MCP revoked on A, Web + MCP remain active on B
+M3 | PASS app removal + regrant: stale Web and delegated tokens denied, fresh access maps to original member
+M3 | PASS administrator suspension and restoration propagated; old session and MCP denied, new login uses same member
+M3 | PASS loopback LDAP bind + UniGate PKCE/callback/handoff: one UUID, one member, two Web+MCP sessions, private 404
+M3 | PASS bound LDAP and UniGate signed in again: same UUID and member, four distinct login sessions, each matching Web and MCP
+M3 | Chrome PASS market homepage click opens OIDC, original link unchanged
+M3 | Chrome PASS M2 Web SSO without second login or consent
+M3 | Chrome PASS Yaji local logout
+M3 | Chrome PASS M2 Web SSO without second login or consent
+M3 | Chrome PASS Yaji logout retains cloud login and original member
+M3 | Chrome PASS market homepage click opens OIDC, original link unchanged
+M3 | Chrome PASS M2 Web SSO without second login or consent
+M3 | Chrome PASS two devices, one Web member
+M3 | Chrome PASS isolated third-party DCR
+M3 | Chrome PASS Yaji local logout
+M3 | Chrome PASS OAuth preserves client, state, PKCE, scope and resource through OIDC and waits for consent
+M3 | Chrome PASS one callback with original state
+M3 | Chrome PASS no code on rejection
+M3 | Chrome PASS Yaji local logout
+M3 | Chrome PASS OAuth preserves client, state, PKCE, scope and resource through OIDC and waits for consent
+M3 | Chrome PASS one callback with original state
+M3 | Chrome PASS one code on approval
+M3 | Chrome PASS independent OAuth code exchange with read scope
+M3 | Chrome PASS MCP initialized
+M3 | Chrome PASS third-party read tools
+M3 | Chrome PASS third-party MCP and Web agree on member, resource and scope
+M3 | Chrome PASS device A Web session valid before logout
+M3 | Chrome PASS console logout invalidates device A only
+M3 | Chrome PASS independent OAuth remains active after device logout
+M3 | Chrome PASS independent refresh rotates
+M3 | Chrome PASS refreshed identity verified
+M3 | Chrome PASS client revocation invalidates the access family
+M3 | Chrome PASS original member retained pending decision
+M3 | Chrome PASS switch 取消
+M3 | Chrome PASS original member retained pending decision
+M3 | Chrome PASS switch 切换账号
+M3 | PASS offline independent login, profile, create/read chat and list shares
+M3 | PASS isolated user-env file POST/GET 200, binary content identical
+M3 | PASS oiamd outage: query 503, durable retry, delivery drained, receiver revoked Web and MCP before next read
+M3 | PASS offline independent login, profile, create/read chat and list shares
+M3 | PASS isolated user-env file POST/GET 200, binary content identical
+M3 | PASS yajid outage: query 503, durable retry, delivery drained, receiver revoked Web and MCP before next read
+M3 | PASS actual expiry: short token 401, expired user assertion denied, unexpired 300s token still usable after 60s
+M3 | PASS oauth flag, Yaji disabled + stale caller, oiam disabled; no grant, Web retained
+M3 | PASS re-enable after 63s, old access denied, fresh chat succeeds, Web unchanged
+M3 | PASS delivered=6, oiam inbox=6, Yaji inbox=6, outstanding/blocked/reconcile/duplicate groups=0
+M3 | PASS Web, independent OAuth and delegated tokens bound to oiam identities, direct queues empty
+M3 | PASS migration checksums, M4 disabled at start and finish, no write decisions
+PASS joint suite
+postgres (PostgreSQL) 14.17 (Homebrew)
+PASS ai-cloud old 3310f2a2 033
+PASS ai-cloud base 36ec7f96 043
+PASS ai-cloud C ce95732d 044
+PASS ai-cloud M2 6f4c2879 044
+PASS ai-cloud I 5a417f33 044
+PASS ai-cloud rollback-M2 6f4c2879 044
+PASS ai-cloud rollback ce95732d 044
+PASS ai-cloud reapply 5a417f33 044
+PASS ai-cloud C045 compat045 045
+PASS ai-cloud M3.5 6892cbea 045
+PASS ai-cloud rollback045 compat045 045
+PASS ai-cloud reapply045 6892cbea 045
+PASS data preserved, two undelivered event IDs stable, revoked logins refused, compatibility login retained
+PASS 044 -> 045 compatibility -> 6892cbea -> compatibility -> 6892cbea: both outboxes, no delivery for empty issuer (mock transport)
+PASS central: browser, WebSocket, DB, failure recovery and rollback
+PASS M3.5 product scenarios 5/5

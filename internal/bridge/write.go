@@ -57,7 +57,7 @@ func dispatchWrite(ctx context.Context, r *http.Request, peer string, api WriteA
 	case v3.DelegationPath:
 		key := identifier(r.Header, "Idempotency-Key")
 		var q v3.Request
-		if key == "" || !closedWrite(r.Body, &q) || !q.Interaction.Valid() || !q.Binding.Valid() || key == q.Constraints.Key {
+		if key == "" || !closedWrite(r.Body, &q) || !q.Valid() || key == q.Constraints.Key {
 			return nil, v1.ErrInvalid
 		}
 		return api.DelegateWrite(ctx, q, key)

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zivenyang/oiam/internal/v1"
@@ -70,7 +71,9 @@ func (p peer) post(ctx context.Context, path string, body []byte, out any, names
 			RetryAfter: retryAfter(resp.Header.Get("Retry-After")),
 		}
 	}
-	if !jsonHeader(resp.Header) {
+	if !jsonHeader(resp.Header) || (strings.HasPrefix(path, "/internal/v3/") &&
+		(len(resp.Header.Values("Cache-Control")) != 1 || !strings.EqualFold(resp.Header.Get("Cache-Control"), "no-store") ||
+			len(resp.Header.Values("Set-Cookie")) != 0)) {
 		return nil, &v1.DeliveryError{Permanent: path != eventPath}
 	}
 	m, err := readJSON(resp.Body, out, names...)

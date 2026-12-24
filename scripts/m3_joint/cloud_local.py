@@ -222,13 +222,15 @@ async def live():
                 ) as client,
             ):
                 cleanup.push_async_callback(db.close)
-                assert await db.fetchval("select version_num from alembic_version") == "045"
+                assert await db.fetchval("select version_num from alembic_version") == "046"
+                assert await db.fetchval("select count(*) from alembic_version") == 1
+                assert not await db.fetchval("select exists(select from yaji_write_decisions)")
                 assert get_minio_client().bucket_exists(settings.minio_bucket)
                 assert (await client.get("/api/v1/auth/oiam/config")).json() == dict(
                     issuer="", yaji_origin=""
                 )
                 note(
-                    "PASS FastAPI/Uvicorn lifespan, PostgreSQL 16 revision 045, RustFS bucket, no identity or market configuration"
+                    "PASS FastAPI/Uvicorn lifespan, PostgreSQL 16 revision 046, RustFS bucket, no identity or market configuration"
                 )
                 STAGE = "register and login"
                 name = "fileslocal"

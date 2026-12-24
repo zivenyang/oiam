@@ -61,7 +61,7 @@ func (s SSO) DelegateWrite(ctx context.Context, q v3.Request, key string) (v3.De
 	if s.Delegation == nil {
 		return out, v1.ErrForbidden
 	}
-	if key == "" || key == q.Constraints.Key || !q.Interaction.Valid() || !q.Binding.Valid() {
+	if key == "" || key == q.Constraints.Key || !q.Valid() {
 		return out, v1.ErrInvalid
 	}
 	if err := s.Store.reserveDelegation(ctx, v3.DelegationPath, q, key); err != nil {
@@ -80,10 +80,14 @@ func (s SSO) DelegateWrite(ctx context.Context, q v3.Request, key string) (v3.De
 	if err = s.checkParent(ctx, r, q); err != nil {
 		return out, err
 	}
-	if _, err = s.Delegation.Writes.CheckDecision(ctx, r.decision(q.Target, q.Binding, "issue")); err != nil {
+	checked, err := s.Delegation.Writes.CheckDecision(ctx, r.decision(q.Target, q.Binding, "issue"))
+	if err != nil {
 		return out, err
 	}
 	res, err := s.verifyReview(ctx, r, func(tx pgx.Tx, until time.Time) error {
+		if until.Unix() <= checked {
+			return v1.ErrExpired
+		}
 		var err error
 		out, err = s.issueWrite(ctx, tx, q, key, r, until)
 		return err
@@ -202,7 +206,7 @@ func (s SSO) WriteStatus(ctx context.Context, q v3.AccessRequest) (v3.AccessResp
 		return no, inactive(err)
 	}
 	expiry = min(expiry, res.ExpiresAt, r.Deadline)
-	if expiry <= time.Now().Unix() {
+	if expiry <= max(time.Now().Unix(), checked) {
 		return no, nil
 	}
 	return v3.AccessResponse{AccessRequest: &q, Active: true, CheckedAt: min(no.CheckedAt, checked, res.CheckedAt), ExpiresAt: expiry}, nil

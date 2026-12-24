@@ -511,7 +511,10 @@
       "task_id": "task_",
       "issue_id": "iss_",
       "topic_id": "top_",
-      "operation_id": "op_"
+      "operation_id": "op_",
+      "comment_id": "cmt_",
+      "reply_id": "trp_",
+      "approval_id": "apr_"
     }
   },
   "constants": {
@@ -635,6 +638,57 @@
       ]
     },
     {
+      "name": "issue",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "visibility": "public",
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "thread_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "payload": {
+        "workId": "wk_sample",
+        "versionContextId": "ver_sample",
+        "title": "公开版链接",
+        "body": "请补充固定版链接。",
+        "visibility": "public"
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-issue-000001",
+            "operation": "community.issue",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "visibility": "public"
+            },
+            "snapshot": {
+              "basis": "83be3ed9501babe1fa7ae02002c6fa1eae7b2383cf419b39fadbd31736f79002",
+              "payload": "f0ee68e2d6f0c1f7b8e3a9df47b338b1b6bd1ce6cf3251c7460ef8ab36c9dd77"
+            },
+            "idempotency_key": "m4-08651d87ea222a897df1caa91b0184921459e4f17aacf97d2834e2c340342f0b"
+          },
+          "call": {
+            "name": "yaji_create_issue",
+            "arguments": {
+              "workId": "wk_sample",
+              "versionContextId": "ver_sample",
+              "title": "公开版链接",
+              "body": "请补充固定版链接。",
+              "visibility": "public",
+              "idempotency_key": "m4-08651d87ea222a897df1caa91b0184921459e4f17aacf97d2834e2c340342f0b"
+            }
+          },
+          "receipt": {
+            "operationId": "op_issue",
+            "issue_id": "iss_public",
+            "number": 2
+          }
+        }
+      ]
+    },
+    {
       "name": "comment",
       "basis": {
         "work_id": "wk_sample",
@@ -674,9 +728,108 @@
             }
           },
           "receipt": {
-            "operationId": "op_reply",
+            "operationId": "op_comment",
             "issue_id": "iss_sample",
             "comment_id": "cmt_sample"
+          }
+        }
+      ]
+    },
+    {
+      "name": "topic",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "visibility": "public",
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "thread_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "payload": {
+        "workId": "wk_sample",
+        "workCard": {
+          "workId": "wk_sample",
+          "versionId": "ver_sample"
+        },
+        "body": "这个版本更新了第 2 节。"
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-topic-000001",
+            "operation": "community.topic",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "visibility": "public"
+            },
+            "snapshot": {
+              "basis": "83be3ed9501babe1fa7ae02002c6fa1eae7b2383cf419b39fadbd31736f79002",
+              "payload": "c205c5cce283487f81605a28332b0e34e26c28726b0a2ddb2cb11869c6d6f7e2"
+            },
+            "idempotency_key": "m4-639be33072b246457d794864612eb15b18dc9d71687481ee0dd150d8c41625a1"
+          },
+          "call": {
+            "name": "yaji_create_topic",
+            "arguments": {
+              "workId": "wk_sample",
+              "workCard": {
+                "workId": "wk_sample",
+                "versionId": "ver_sample"
+              },
+              "body": "这个版本更新了第 2 节。",
+              "idempotency_key": "m4-639be33072b246457d794864612eb15b18dc9d71687481ee0dd150d8c41625a1"
+            }
+          },
+          "receipt": {
+            "operationId": "op_topic",
+            "topic_id": "top_sample"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reply",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "visibility": "public",
+        "topic_id": "top_sample",
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "thread_revision": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "payload": {
+        "topicId": "top_sample",
+        "body": "已核对，谢谢。"
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-reply-000001",
+            "operation": "community.reply",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "visibility": "public",
+              "topic_id": "top_sample"
+            },
+            "snapshot": {
+              "basis": "16ea0b1e8c674f38b93366d0456e8a0ca42c66e65bdf82ddac48c35ce8332846",
+              "payload": "d5bf3a63da7bb3b3e220be1e5ca302fe3b4818b1ecbd1f02527496d6ce2eb293"
+            },
+            "idempotency_key": "m4-f3420d59f609110423bc34be177f720f4c2b119581f87d7acef4261e7f5b87f1"
+          },
+          "call": {
+            "name": "yaji_reply_to_topic",
+            "arguments": {
+              "topicId": "top_sample",
+              "body": "已核对，谢谢。",
+              "idempotency_key": "m4-f3420d59f609110423bc34be177f720f4c2b119581f87d7acef4261e7f5b87f1"
+            }
+          },
+          "receipt": {
+            "operationId": "op_reply",
+            "topic_id": "top_sample",
+            "reply_id": "trp_sample"
           }
         }
       ]
@@ -785,6 +938,82 @@
       ]
     },
     {
+      "name": "publish-existing",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "work_revision": 3,
+        "action": "publish",
+        "expectedSnapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "extent": "version",
+        "approvalRequired": false,
+        "effect": "immediate",
+        "current": {
+          "visibility": "private",
+          "versionStatus": "ready",
+          "issuesVisibility": "internal",
+          "publicVersionIds": [],
+          "defaultVersionId": ""
+        },
+        "ifApplied": {
+          "visibility": "private",
+          "versionStatus": "published",
+          "issuesVisibility": "internal",
+          "publicVersionIds": [],
+          "defaultVersionId": "ver_sample"
+        },
+        "replacesApprovalId": "",
+        "taskId": "task_existing_publish",
+        "revision": 1
+      },
+      "payload": {
+        "workId": "wk_sample",
+        "versionId": "ver_sample",
+        "goal": "publish",
+        "action": "publish",
+        "expectedSnapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "taskId": "task_existing_publish",
+        "revision": 1
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-publish-existing-000001",
+            "operation": "publish.advance",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "task_id": "task_existing_publish"
+            },
+            "snapshot": {
+              "basis": "640429359636c22b3f63c8be0e05dc893bf4c99dd0cabbe29db6827e3da3c6f5",
+              "payload": "12fcd1ba4f851112ad893546171d5cb44f224c4fb509a39e6cf5d850a06c93be",
+              "expectedSnapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "idempotency_key": "m4-434d47108b3c483f9fc11ed25bde8426f4e497b24fd996f14cc4957b903b9813",
+            "revision": 1
+          },
+          "call": {
+            "name": "yaji_advance_task",
+            "arguments": {
+              "taskId": "task_existing_publish",
+              "revision": 1,
+              "action": "publish",
+              "expectedSnapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "idempotency_key": "m4-434d47108b3c483f9fc11ed25bde8426f4e497b24fd996f14cc4957b903b9813"
+            }
+          },
+          "receipt": {
+            "operationId": "op_existing_publish",
+            "task_id": "task_existing_publish",
+            "revision": 2,
+            "status": "active"
+          }
+        }
+      ]
+    },
+    {
       "name": "finish",
       "basis": {
         "work_id": "wk_sample",
@@ -793,7 +1022,9 @@
         "goal": "publish",
         "status": "active",
         "revision": 2,
-        "nextAction": "finish"
+        "nextAction": "finish",
+        "work_revision": 4,
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
       },
       "payload": {
         "taskId": "task_publish",
@@ -811,7 +1042,7 @@
               "task_id": "task_publish"
             },
             "snapshot": {
-              "basis": "edfb80100de71787357ecc41af7129e2537bf57f1102bc4671e9344ada5f452f",
+              "basis": "c54ffd286982d8e86e9c7f4aae7e18c0598e27a108bf79f0245df71aacfbd7b3",
               "payload": "da6c726aab09355f6e863893ded5f1c3ca75bdeff99de29a8ac6eb2759162409"
             },
             "idempotency_key": "m4-a8cfd804430c2f7858beade0dbb453f2804888f10d16df106b09cfaf1a2a4e07",
@@ -827,10 +1058,63 @@
             }
           },
           "receipt": {
-            "operationId": "op_finish",
+            "operationId": "op_publish_finish",
             "task_id": "task_publish",
             "revision": 3,
             "status": "completed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "publish-cancel",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "task_id": "task_publish",
+        "goal": "publish",
+        "status": "active",
+        "revision": 1,
+        "nextAction": "publish",
+        "work_revision": 4,
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "payload": {
+        "taskId": "task_publish",
+        "revision": 1,
+        "action": "cancel"
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-publish-cancel-000001",
+            "operation": "publish.cancel",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "task_id": "task_publish"
+            },
+            "snapshot": {
+              "basis": "b8490fbdf3c827bab0cf20497c7550cf651022ab6f84eda9bac1ee64b936dee7",
+              "payload": "08d1e7372f2b620e5b7848f305a913ae09446423c79dab10b5a7248b3f5604d8"
+            },
+            "idempotency_key": "m4-acef90662dd628ad6bd93403af576341168684c71bdcc014e92f2d36e4910f0e",
+            "revision": 1
+          },
+          "call": {
+            "name": "yaji_advance_task",
+            "arguments": {
+              "taskId": "task_publish",
+              "revision": 1,
+              "action": "cancel",
+              "idempotency_key": "m4-acef90662dd628ad6bd93403af576341168684c71bdcc014e92f2d36e4910f0e"
+            }
+          },
+          "receipt": {
+            "operationId": "op_publish_cancel",
+            "task_id": "task_publish",
+            "revision": 2,
+            "status": "cancelled"
           }
         }
       ]
@@ -863,7 +1147,17 @@
           ],
           "defaultVersionId": "ver_sample"
         },
-        "replacesApprovalId": ""
+        "replacesApprovalId": "apr_previous",
+        "affectedIssues": [
+          {
+            "issue_id": "iss_sample",
+            "number": 1,
+            "title": "第 2 节日期",
+            "visibility": "internal",
+            "publicAfter": false,
+            "thread_revision": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        ]
       },
       "payload": {
         "workId": "wk_sample",
@@ -882,7 +1176,7 @@
               "version_id": "ver_sample"
             },
             "snapshot": {
-              "basis": "cad0f131283784ac2b4a65ab1f497d0d325a52cc205f4ce80d7f017b42e1ef2b",
+              "basis": "10eeb0af8916d612d08845a34195c1f151834f8ea341581d1741a03bae2faa1e",
               "payload": "b5bba72c2f27942a43badbbce9e09800eda01dfcb4281ce88a2e8de9cf315981",
               "expectedSnapshot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
@@ -914,7 +1208,7 @@
               "operation_id": "op_task_share"
             },
             "snapshot": {
-              "basis": "cad0f131283784ac2b4a65ab1f497d0d325a52cc205f4ce80d7f017b42e1ef2b",
+              "basis": "10eeb0af8916d612d08845a34195c1f151834f8ea341581d1741a03bae2faa1e",
               "payload": "b5bba72c2f27942a43badbbce9e09800eda01dfcb4281ce88a2e8de9cf315981",
               "expectedSnapshot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
@@ -937,6 +1231,202 @@
             "revision": 2,
             "status": "waiting",
             "approval_id": "apr_sample"
+          }
+        }
+      ]
+    },
+    {
+      "name": "share-existing",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "work_revision": 4,
+        "action": "share",
+        "expectedSnapshot": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "extent": "work",
+        "approvalRequired": false,
+        "effect": "immediate",
+        "current": {
+          "visibility": "private",
+          "versionStatus": "published",
+          "issuesVisibility": "internal",
+          "publicVersionIds": [],
+          "defaultVersionId": "ver_sample"
+        },
+        "ifApplied": {
+          "visibility": "public",
+          "versionStatus": "published",
+          "issuesVisibility": "internal",
+          "publicVersionIds": [
+            "ver_sample"
+          ],
+          "defaultVersionId": "ver_sample"
+        },
+        "replacesApprovalId": "",
+        "affectedIssues": [
+          {
+            "issue_id": "iss_sample",
+            "number": 1,
+            "title": "第 2 节日期",
+            "visibility": "internal",
+            "publicAfter": false,
+            "thread_revision": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        ],
+        "taskId": "task_existing_share",
+        "revision": 1
+      },
+      "payload": {
+        "workId": "wk_sample",
+        "versionId": "ver_sample",
+        "goal": "share",
+        "action": "share",
+        "expectedSnapshot": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "taskId": "task_existing_share",
+        "revision": 1
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-share-existing-000001",
+            "operation": "share.advance",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "task_id": "task_existing_share"
+            },
+            "snapshot": {
+              "basis": "2524121c07ae9d78b68de5c06049eef456f9e48fc16deaad7a087b9cbde6d67f",
+              "payload": "ec6356879997a14dc1aa5e71763f8fa270ddba8ece50b0dcd01c16d99f67b6ff",
+              "expectedSnapshot": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            },
+            "idempotency_key": "m4-7e62faec53b2c1aa36e2643422d062124851765feb402860560aaf1c06805a23",
+            "revision": 1
+          },
+          "call": {
+            "name": "yaji_advance_task",
+            "arguments": {
+              "taskId": "task_existing_share",
+              "revision": 1,
+              "action": "share",
+              "expectedSnapshot": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "idempotency_key": "m4-7e62faec53b2c1aa36e2643422d062124851765feb402860560aaf1c06805a23"
+            }
+          },
+          "receipt": {
+            "operationId": "op_existing_share",
+            "task_id": "task_existing_share",
+            "revision": 2,
+            "status": "active"
+          }
+        }
+      ]
+    },
+    {
+      "name": "share-finish",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "task_id": "task_share",
+        "goal": "share",
+        "status": "waiting",
+        "revision": 2,
+        "nextAction": "finish",
+        "work_revision": 5,
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "approval_id": "apr_sample",
+        "approval_status": "consumed"
+      },
+      "payload": {
+        "taskId": "task_share",
+        "revision": 2,
+        "action": "finish"
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-share-finish-000001",
+            "operation": "share.finish",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "task_id": "task_share"
+            },
+            "snapshot": {
+              "basis": "3926620dbf33fb701c5be12d8084b925d10ee01baa060fbda5999e9d725f2aaf",
+              "payload": "a8c5aa3d9a0d4fd7c04ad11aa0d76ca3bf324c5519acc0e4e3d33976e25055de"
+            },
+            "idempotency_key": "m4-bafc40a890dd31ea656d70ba1d138cfd76b7ab12db6bbb8ae2f52a8ebed0917a",
+            "revision": 2
+          },
+          "call": {
+            "name": "yaji_advance_task",
+            "arguments": {
+              "taskId": "task_share",
+              "revision": 2,
+              "action": "finish",
+              "idempotency_key": "m4-bafc40a890dd31ea656d70ba1d138cfd76b7ab12db6bbb8ae2f52a8ebed0917a"
+            }
+          },
+          "receipt": {
+            "operationId": "op_share_finish",
+            "task_id": "task_share",
+            "revision": 3,
+            "status": "completed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "share-cancel",
+      "basis": {
+        "work_id": "wk_sample",
+        "version_id": "ver_sample",
+        "task_id": "task_share",
+        "goal": "share",
+        "status": "active",
+        "revision": 1,
+        "nextAction": "share",
+        "work_revision": 5,
+        "version_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "payload": {
+        "taskId": "task_share",
+        "revision": 1,
+        "action": "cancel"
+      },
+      "steps": [
+        {
+          "constraints": {
+            "decision_id": "example-decision-share-cancel-000001",
+            "operation": "share.cancel",
+            "target": {
+              "work_id": "wk_sample",
+              "version_id": "ver_sample",
+              "task_id": "task_share"
+            },
+            "snapshot": {
+              "basis": "72bb7963141fae4330aa5727ad6288d39a8949ac72912f916c2cf5a4e99b2a61",
+              "payload": "21b57fcb21634b376103ef85ab5caa38c8e387c1753871e2ab3547ea0d55822f"
+            },
+            "idempotency_key": "m4-75afcc868b25b62d91da1e23a12c4f850602b67539930577aace285b423d0c39",
+            "revision": 1
+          },
+          "call": {
+            "name": "yaji_advance_task",
+            "arguments": {
+              "taskId": "task_share",
+              "revision": 1,
+              "action": "cancel",
+              "idempotency_key": "m4-75afcc868b25b62d91da1e23a12c4f850602b67539930577aace285b423d0c39"
+            }
+          },
+          "receipt": {
+            "operationId": "op_share_cancel",
+            "task_id": "task_share",
+            "revision": 2,
+            "status": "cancelled"
           }
         }
       ]
@@ -1678,6 +2168,189 @@
       },
       "status": 403,
       "error": "access_denied"
+    },
+    {
+      "target": "delegations.request",
+      "patch": {
+        "client_id": ""
+      },
+      "status": 400,
+      "error": "invalid_request"
+    },
+    {
+      "target": "delegations.request",
+      "patch": {
+        "scope": ""
+      },
+      "status": 400,
+      "error": "invalid_request"
+    },
+    {
+      "target": "delegations.request",
+      "patch": {
+        "purpose": ""
+      },
+      "status": 400,
+      "error": "invalid_request"
+    },
+    {
+      "target": "delegations.request",
+      "patch": {
+        "resource": ""
+      },
+      "status": 400,
+      "error": "invalid_request"
+    },
+    {
+      "target": "flows.draft.version.call.arguments",
+      "patch": {
+        "files": [
+          {
+            "path": "report.md",
+            "encoding": "utf8",
+            "content": "已修改"
+          }
+        ]
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.issue.issue.call.arguments",
+      "patch": {
+        "visibility": "internal"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.topic.topic.call.arguments",
+      "patch": {
+        "workCard": {
+          "workId": "wk_sample",
+          "versionId": "ver_other"
+        }
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.reply.reply.call.arguments",
+      "patch": {
+        "topicId": "top_other"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share.start.call.arguments",
+      "patch": {
+        "goal": "publish"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.publish-existing.advance.call.arguments",
+      "patch": {
+        "revision": 2
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share-finish.finish.call.arguments",
+      "patch": {
+        "action": "approve"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share.start.basis",
+      "patch": {
+        "affectedIssues": []
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share.advance.basis",
+      "patch": {
+        "replacesApprovalId": "apr_other"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share.advance.basis",
+      "patch": {
+        "approvalRequired": false
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.publish.start.basis",
+      "patch": {
+        "work_revision": 5
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.comment.comment.basis",
+      "patch": {
+        "thread_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share.advance.receipt",
+      "patch": {
+        "status": "completed"
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share.advance.receipt",
+      "patch": {
+        "approval_id": null
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.publish.advance.receipt",
+      "patch": {
+        "revision": 1
+      },
+      "status": 403,
+      "error": "access_denied"
+    },
+    {
+      "target": "flows.share-finish.finish.basis",
+      "patch": {
+        "approval_status": "pending"
+      },
+      "status": 403,
+      "error": "access_denied"
+    }
+  ],
+  "result-states": [
+    {
+      "member_id": "example-member",
+      "state": "pending"
+    },
+    {
+      "member_id": "example-member",
+      "state": "unknown"
+    },
+    {
+      "member_id": "example-member",
+      "state": "failed"
     }
   ]
 }

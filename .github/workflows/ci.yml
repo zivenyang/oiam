@@ -17,6 +17,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - run: make m4-vectors
       - run: make check
       - run: make cross
       - run: make integration
