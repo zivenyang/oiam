@@ -6,13 +6,15 @@
 
 ## 实测快照
 
-三仓均包含未提交改动。仅检出基线提交无法复现本轮。运行记录包含完整 HEAD、源码摘要、契约摘要和所用本地镜像 ID。源码摘要对每仓 Git 可见的文件按相对路径排序，排除顶层 docs 和 .env 系列文件。
+验收时三仓均包含未提交改动。表中的基线仅用于定位原始运行记录。复跑请使用对应的收尾提交，并保留并蒂莲的回退历史。运行记录包含完整 HEAD、源码摘要、契约摘要和所用本地镜像 ID。源码摘要对每仓 Git 可见的文件按相对路径排序，排除顶层 docs 和 .env 系列文件。
 
-| 仓库 | 分支与基线 | 实际迁移头 |
-| --- | --- | --- |
-| 并蒂莲 | `feat/independent-identity-connectors` · `3d11d42c` | 045 |
-| 雅集 | `codex/m2-oiam` · `ff7925b8` | 0043 |
-| oiam | `codex/m2-web-sso` · `6100fe13` | 011，仅集中场景启动 |
+| 仓库 | 验收时分支与基线 | 实际迁移头 | 可复跑的代码提交 |
+| --- | --- | --- | --- |
+| 并蒂莲 | `feat/independent-identity-connectors` · `3d11d42c` | 045 | `6892cbea4453504b4274640a893b96e027652e2c` |
+| 雅集 | `codex/m2-oiam` · `ff7925b8` | 0043 | `1762732c44ad7daac63652927df5f2ad7ca97ab2` |
+| oiam | `codex/m2-web-sso` · `6100fe13` | 011，仅集中场景启动 | `049adac45d13cb863e86bcc67a722bb2f77d32fa` |
+
+收尾时按上述规则复核了三份提交的源码摘要，均与 [checks.txt](checks.txt) 一致。表中 oiam 代码版本的父提交 `1ef3e9c1` 单独保存了联调使用的 011 和已有 M4 实现。集中场景检查写策略关闭、没有写决定。收尾复核只重跑共享契约、迁移文件及脚本检查，五场景结果来自原始联合验收。
 
 前四种场景不启动 oiam，不创建平台库，不注入平台地址或证书。运行器和共享测试向量保存在 oiam 仓库，业务请求按各部署模式的实际配置发出。独立性判断依据为运行进程、隔离配置、数据库和实际请求结果。本次没有对整个宿主网络抓包。全部使用合成身份、临时密钥、隔离端口和专用数据库。原有业务容器未用于联调。
 
@@ -57,7 +59,7 @@
 
 ## 复跑
 
-三仓同级，在 oiam 根目录执行。要求本机 Unix socket Docker 及本地 `postgres:16-alpine`、`rustfs/rustfs:1.0.7`、`user-env:latest`，Go 1.27 与本地依赖、雅集 vendor、Python 3、并蒂莲 backend/.venv、两个前端的 node_modules、Node、Chrome、OpenSSL、rsync、curl、PostgreSQL 服务端工具及并蒂莲历史提交。直连在后端缺少 Agent SDK 时用 uv 离线缓存把 agent/requirements.txt 安装到临时目录。雅集独立浏览器检查需要 Node 可解析 playwright-core 和 @modelcontextprotocol/sdk，可用 NODE_PATH 指向已安装依赖的 node_modules。非默认 PostgreSQL 安装设置 PG_BINDIR。
+三仓同级，在 oiam 根目录执行。要求本机 Unix socket Docker 及本地 `postgres:16-alpine`、`rustfs/rustfs:1.0.7`、`user-env:latest`，Go 1.27 与本地依赖、雅集 vendor、Python 3、并蒂莲 backend/.venv、两个前端的 node_modules、Node、Chrome、OpenSSL、rsync、curl、PostgreSQL 服务端工具及以下历史提交。迁移校验使用上表的 oiam、雅集基线和并蒂莲 `5a417f33`。并蒂莲带数据演练另需 `3310f2a2`、`36ec7f96`、`ce95732d`、`6f4c2879`、`a0fdadf6` 与 `3d11d42c`。直连在后端缺少 Agent SDK 时用 uv 离线缓存把 agent/requirements.txt 安装到临时目录。雅集独立浏览器检查需要 Node 可解析 playwright-core 和 @modelcontextprotocol/sdk，可用 NODE_PATH 指向已安装依赖的 node_modules。非默认 PostgreSQL 安装设置 PG_BINDIR。
 
 ~~~sh
 make m3.5 SCENARIO=all
