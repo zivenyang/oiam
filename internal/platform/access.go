@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/zivenyang/oiam/internal/v1"
-	"github.com/zivenyang/oiam/internal/v2"
 )
 
 // An authoritative inactive response is definitive. A transient error must
@@ -24,7 +23,7 @@ func (s SSO) Access(ctx context.Context, in v1.AccessRequest) (v1.AccessResponse
 	return s.access(ctx, in, nil)
 }
 
-func (s SSO) access(ctx context.Context, in v1.AccessRequest, delegation *v2.AccessRequest) (v1.AccessResponse, error) {
+func (s SSO) access(ctx context.Context, in v1.AccessRequest, final func(pgx.Tx, time.Time) (bool, error)) (v1.AccessResponse, error) {
 	no := v1.AccessResponse{CheckedAt: time.Now().Unix()}
 	if in.ApplicationID != "yaji" {
 		return no, v1.ErrForbidden
@@ -121,8 +120,8 @@ func (s SSO) access(ctx context.Context, in v1.AccessRequest, delegation *v2.Acc
 		if !admitted {
 			return nil
 		}
-		if delegation != nil {
-			valid, err := liveDelegation(ctx, tx, *delegation)
+		if final != nil {
+			valid, err := final(tx, expiry)
 			if err != nil || !valid {
 				return err
 			}

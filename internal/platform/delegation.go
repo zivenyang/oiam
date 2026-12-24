@@ -14,11 +14,17 @@ import (
 	"github.com/zivenyang/oiam/internal/keyring"
 	"github.com/zivenyang/oiam/internal/v1"
 	"github.com/zivenyang/oiam/internal/v2"
+	"github.com/zivenyang/oiam/internal/v3"
 )
 
 // A single static registration per environment. No browser client, secret,
 // redirect URI or client-supplied identity participates in this grant.
 type Delegations struct {
+	Writes interface {
+		CheckWrite(context.Context, v3.Capability) error
+		CheckDecision(context.Context, v3.Decision) (int64, error)
+		CheckReceipt(context.Context, v3.Receipt) error
+	}
 	Origin string
 	Keys   *keyring.Ring
 	Check  func(context.Context, v2.Capability) error
@@ -33,20 +39,20 @@ func (s SSO) DelegationKeys(ctx context.Context) (jose.JSONWebKeySet, error) {
 
 // Reserve in autocommit. The only possible caller/path are enforced by the
 // mTLS dispatcher. Use decoded values, independent of JSON order and escaping.
-func (s Store) reserveDelegation(ctx context.Context, in v1.DelegationRequest, key string) error {
+func (s Store) reserveDelegation(ctx context.Context, path string, in any, key string) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	hash := digest(string(body))
 	tag, err := s.Pool.Exec(ctx, `INSERT INTO delegation_requests(caller,path,key_hash,request_hash)
- VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, v1.Gateway, v1.DelegationPath, digest(key), hash)
+ VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, v1.Gateway, path, digest(key), hash)
 	if err != nil || tag.RowsAffected() == 1 {
 		return err
 	}
 	var old []byte
 	if err := s.Pool.QueryRow(ctx, `SELECT request_hash FROM delegation_requests
- WHERE caller=$1 AND path=$2 AND key_hash=$3`, v1.Gateway, v1.DelegationPath, digest(key)).Scan(&old); err != nil {
+ WHERE caller=$1 AND path=$2 AND key_hash=$3`, v1.Gateway, path, digest(key)).Scan(&old); err != nil {
 		return err
 	}
 	if !bytes.Equal(old, hash) {
@@ -64,7 +70,7 @@ func (s SSO) Delegate(ctx context.Context, in v1.DelegationRequest, key string) 
 	if !in.Valid() || key == "" {
 		return out, v1.ErrInvalid
 	}
-	if err := s.Store.reserveDelegation(ctx, in, key); err != nil {
+	if err := s.Store.reserveDelegation(ctx, v1.DelegationPath, in, key); err != nil {
 		return out, err
 	}
 	if in.Target != v1.ReadTarget(d.Origin) {
@@ -158,13 +164,8 @@ func (s Store) SetDelegation(ctx context.Context, sub, origin string, enabled bo
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		// Check the pinned resource again under lock before a policy can be
 		// created or changed, including calls made directly through the store.
-		registration, err := tx.Exec(ctx, `SELECT 1 FROM issuer_config WHERE singleton
- AND delegation_resource=$1 AND delegation_admin_check IS NOT NULL FOR SHARE`, resource)
-		if err != nil {
+		if err := lockRegistration(ctx, tx, resource); err != nil {
 			return err
-		}
-		if registration.RowsAffected() != 1 {
-			return ErrDelegationRegistration
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO delegation_policies(subject,resource) VALUES ($1,$2)
  ON CONFLICT DO NOTHING`, sub, resource); err != nil {
@@ -207,7 +208,7 @@ func (s SSO) DelegationStatus(ctx context.Context, in v2.AccessRequest) (v2.Acce
 	}
 	session := in.AccessRequest
 	session.Mode = "session"
-	res, err := s.access(ctx, session, &in)
+	res, err := s.access(ctx, session, func(tx pgx.Tx, _ time.Time) (bool, error) { return liveDelegation(ctx, tx, in) })
 	no.CheckedAt = min(no.CheckedAt, res.CheckedAt)
 	if err != nil || !res.Active {
 		return no, err
@@ -222,7 +223,7 @@ func liveDelegation(ctx context.Context, db Queryer, in v2.AccessRequest) (bool,
 	var deadline time.Time
 	err := db.QueryRow(ctx, `SELECT r.assertion_expiry FROM delegation_requests r
  JOIN delegation_policies p USING(subject,resource,generation)
- WHERE r.jti_hash=$1 AND r.subject=$2 AND r.resource=$3 AND r.session_id=$4
+ WHERE r.path='/internal/v1/delegations' AND r.jti_hash=$1 AND r.subject=$2 AND r.resource=$3 AND r.session_id=$4
  AND r.subject_version=$5 AND r.policy_version=$6 AND p.enabled AND r.issued
  FOR SHARE OF p`, digest(in.AssertionJTI), in.Sub, in.Resource, in.PlatformSID, in.SubjectVersion, in.PolicyVersion).Scan(&deadline)
 	if errors.Is(err, pgx.ErrNoRows) {

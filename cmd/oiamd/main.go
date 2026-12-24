@@ -78,6 +78,9 @@ func run(ctx context.Context) error {
 		return err
 	}
 	store := platform.Store{Pool: pool}
+	if err := store.StartWriteEpoch(startup); err != nil {
+		return errors.New("cannot invalidate prior write decisions")
+	}
 	keys := keyring.New(pool, cfg.WrapKey)
 	if err := keys.Ensure(startup); err != nil {
 		return errors.New("OIDC signing key initialization failed")
@@ -100,7 +103,7 @@ func run(ctx context.Context) error {
 			} else if err := delegationKeys.Ensure(startup); err != nil {
 				slog.Error("delegation key initialization failed, delegation disabled")
 			} else {
-				sso.Delegation = &platform.Delegations{Origin: internal.DelegationOrigin, Keys: delegationKeys, Check: internal.Client.CheckDelegation}
+				sso.Delegation = &platform.Delegations{Origin: internal.DelegationOrigin, Keys: delegationKeys, Check: internal.Client.CheckDelegation, Writes: internal.Client}
 			}
 		}
 		source = &login.Cloud{Origin: internal.CloudOrigin, Authority: sso}

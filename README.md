@@ -6,7 +6,9 @@ oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平�
 
 [M2 联调与证书](docs/m2.md) · [M2 夹具](contracts/m2.json) · [M3 只读委托与验收](docs/m3.md) · [M3 夹具](contracts/m3.json) · [M3 三服务联调与复跑](docs/verification/m3-joint-20261222/README.md)
 
-[架构与实施决策](docs/architecture.md) · [跨服务契约 v1 与委托回查 v2](contracts/README.md) · [路线图与回退](docs/roadmap.md) · [依赖版本](go.mod)
+[架构与实施决策](docs/architecture.md) · [跨服务契约 v1、v2 与 v3](contracts/README.md) · [路线图与回退](docs/roadmap.md) · [依赖版本](go.mod)
+
+[M4 受控写入与独立验收](docs/m4.md) · [M4 操作表与正反例](contracts/m4.json)。当前仅 oiam 完成 M4，四类写入均默认关闭。三仓联调通过的是 M2 与 M3。
 
 ## 运行和验证
 
@@ -23,7 +25,7 @@ make dev
 
 `make m2` 单独运行身份接入、证书、版本、事件、契约和 Web SSO 测试。`OIAM_TEST_CHROME` 设置为 Chrome 或 Chromium 的绝对可执行路径后，`make integration` 和 `make m2` 还会运行三域浏览器测试，也可单独执行 `make m2-browser`。手工联合开发使用独立的 `make m2-dev`，见[操作说明](docs/m2.md)。
 
-`make m3` 在临时 PostgreSQL 16 上运行只读委托专项，`make m3-dev` 启用本地只读委托。没有可用 Docker 时，可通过 `PG_BINDIR` 指定宿主 PostgreSQL 服务端目录，使用 `./scripts/integration-local.sh` 创建独立回环测试库。详见 [M3 说明](docs/m3.md)。
+`make m3` 在临时 PostgreSQL 16 上运行只读委托专项，`make m3-dev` 启用本地只读委托。`make m4` 另跑共享报文、真实 CLI、010 升级和 mTLS 写入专项。没有可用 Docker 时，可通过 `PG_BINDIR` 指定宿主 PostgreSQL 服务端目录，使用 `./scripts/integration-local.sh` 创建独立回环测试库。详见 [M3 说明](docs/m3.md)。
 
 `make dev` 构建两条命令，启动持久化的 Compose 开发库，自动迁移并在前台启动 HTTPS 服务。第一次运行会在 Git 忽略的 `.local/` 下生成开发库密码、主密钥和回环证书。另开终端检查服务。
 
@@ -55,7 +57,7 @@ make admin ARGS='grant yaji 00000000-0000-4000-8000-000000000001'
 
 | `oiam-admin` 参数 | 操作 |
 | --- | --- |
-| `migrate` | 旧库先核对 issuer，再应用内嵌迁移并校验 OIDC 密钥。所有命令核对 issuer 和迁移，三条委托命令单独校验登记资源和主密钥 |
+| `migrate` | 旧库先核对 issuer，再应用内嵌迁移并校验 OIDC 密钥。所有命令核对 issuer 和迁移，委托管理命令单独校验登记资源和主密钥 |
 | `register APP CLIENT CALLBACK` | 登记静态机密客户端，允许重复登记或增加精确 HTTPS 回调。回调不带查询、片段或通配符，不覆盖原密钥 |
 | `grant APP UUID`、`remove-grant APP UUID` | 授予或撤去应用访问权。重新授权不会恢复先前的码和访问令牌 |
 | `disable UUID`、`enable UUID` | 本地停用或启用主体并推进准入策略版本。停用撤销关联平台会话，上游主体版本只由并蒂莲决定 |
@@ -63,6 +65,7 @@ make admin ARGS='grant yaji 00000000-0000-4000-8000-000000000001'
 | `rotate` | 轮换 OIDC 签名密钥，旧公钥继续发布 10 分钟 |
 | `rotate-delegation` | 仅轮换委托 RS256 密钥，旧公钥继续发布 10 分钟。新公钥集超过 16 KiB 时整笔回滚 |
 | `revoke-delegation UUID`、`restore-delegation UUID` | 仅对与守护进程登记资源匹配的实例禁用或恢复指定主体的内置委托，保留 Web 和第三方授权 |
+| `enable-write UUID FAMILY`、`revoke-write UUID FAMILY` | 按主体开关 draft、community、publish 或 share，保留查询。总委托撤销覆盖全部读写 |
 | `cleanup` | 清理过期授权请求、访问令牌、会话、确认及委托幂等记录和已结束验证期的旧公钥 |
 
 独立运行时使用 `make build` 产生的 `bin/oiamd` 和 `bin/oiam-admin`。仅连接专属 oiam 数据库。启动和运维命令会写入数据库，需要建表及迁移权限。
@@ -92,6 +95,7 @@ M2 的七个服务端配置项详见[接入配置](docs/m2.md#oiam-配置)。全
 - 008 增加主体快照入队标记和对账任务修订号。从 007 升级时保留现有会话、任务 ID、重试时间及隔离状态。迁移只根据仍在队列里的任务回填标记，历史漏发需另行核对。
 - 009 增加委托密钥初始化标记、独立委托策略和一次性签发记录。保留 M2 数据。[关闭与回退](docs/m3.md#关闭与回退)须保留迁移头和撤销记录。
 - 010 固定每个 issuer 的委托资源，增加独立的管理校验值。已有唯一资源自动沿用。升级后先用正确的 `OIAM_DELEGATION_ORIGIN` 启动一次 `oiamd` 完成登记，再使用委托管理命令。历史资源冲突时[按说明核对](docs/m3.md#迁移与启动)。
+- 011 增加独立写策略、预览与步骤绑定和签发审计。保留 010 登记及禁用。每次守护进程启动使存量写决定失效。详见 [M4 升级与回退](docs/m4.md#停写与回退)。
 
 OIDC 签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
 

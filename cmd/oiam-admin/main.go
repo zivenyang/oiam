@@ -14,7 +14,7 @@ import (
 	"github.com/zivenyang/oiam/internal/platform"
 )
 
-var usage = errors.New("usage: oiam-admin migrate | rotate | cleanup | register APP CLIENT CALLBACK | grant APP UUID | remove-grant APP UUID | disable UUID | enable UUID | revoke-session SID | rotate-delegation | revoke-delegation UUID | restore-delegation UUID")
+var usage = errors.New("usage: oiam-admin migrate | rotate | cleanup | register APP CLIENT CALLBACK | grant APP UUID | remove-grant APP UUID | disable UUID | enable UUID | revoke-session SID | rotate-delegation | revoke-delegation UUID | restore-delegation UUID | enable-write UUID FAMILY | revoke-write UUID FAMILY")
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -29,7 +29,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	arity := map[string]int{
-		"rotate-delegation": 0, "revoke-delegation": 1, "restore-delegation": 1,
+		"enable-write": 2, "revoke-write": 2, "rotate-delegation": 0, "revoke-delegation": 1, "restore-delegation": 1,
 		"migrate": 0, "rotate": 0, "cleanup": 0, "register": 3,
 		"grant": 2, "remove-grant": 2, "disable": 1, "enable": 1, "revoke-session": 1,
 	}
@@ -64,7 +64,7 @@ func run(ctx context.Context, args []string) error {
 	delegationKeys := keyring.NewDelegation(pool, cfg.DelegationWrapKey)
 	origin := os.Getenv("OIAM_DELEGATION_ORIGIN")
 	switch cmd {
-	case "revoke-delegation", "restore-delegation", "rotate-delegation":
+	case "enable-write", "revoke-write", "revoke-delegation", "restore-delegation", "rotate-delegation":
 		if err := store.CheckDelegationRegistration(ctx, origin, cfg.DelegationAdminCheck); err != nil {
 			return err
 		}
@@ -74,6 +74,8 @@ func run(ctx context.Context, args []string) error {
 		}
 	}
 	switch cmd {
+	case "enable-write", "revoke-write":
+		err = store.SetWrite(ctx, args[1], origin, args[2], cmd == "enable-write")
 	case "rotate-delegation":
 		err = delegationKeys.Rotate(ctx)
 		if errors.Is(err, keyring.ErrDelegationKeyLimit) {

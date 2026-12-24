@@ -56,6 +56,7 @@ type m2Stack struct {
 	sensitive                    []string
 	gateway                      *http.Client
 	capability                   atomic.Bool
+	writes                       atomic.Pointer[writePeers]
 	beforeReply                  atomic.Pointer[func()]
 	stop                         func()
 }
@@ -73,6 +74,9 @@ func (f *m2Stack) status(w http.ResponseWriter, r *http.Request) {
 	if f.unavailable.Load() {
 		w.WriteHeader(503)
 		json.NewEncoder(w).Encode(map[string]string{"error": "temporarily_unavailable", "request_id": r.Header.Get("X-Request-ID")})
+		return
+	}
+	if p := f.writes.Load(); p != nil && p.auth(w, r) {
 		return
 	}
 	var q map[string]string
@@ -104,6 +108,9 @@ func (f *m2Stack) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *m2Stack) receive(w http.ResponseWriter, r *http.Request) {
+	if p := f.writes.Load(); p != nil && p.rp(w, r) {
+		return
+	}
 	if r.URL.Path == v2.CapabilityPath && f.capability.Load() {
 		var in v2.Capability
 		if json.NewDecoder(r.Body).Decode(&in) != nil || in != (v2.Capability{Iss: f.issuer, ClientID: v1.DelegationClient, Resource: rpOrigin + "/mcp", Profile: v2.Profile}) {

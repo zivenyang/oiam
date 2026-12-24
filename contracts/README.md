@@ -1,8 +1,8 @@
-# 跨服务身份契约 v1 与 M3 委托核验 v2
+# 跨服务身份契约 v1、M3 只读 v2 与 M4 受控写入 v3
 
 [架构与信任边界](../docs/architecture.md) · [实施阶段与回退](../docs/roadmap.md)
 
-M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。M3 增加只读委托，受控写入留待 M4。[可执行的报文示例](m2.json)使用虚构数据，时间仅用于离线检查。
+M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。M3 增加只读委托，[M4](#m4-受控写入-v3) 单独协商受控写入。[可执行的报文示例](m2.json)使用虚构数据，时间仅用于离线检查。
 
 | 阶段 | 调用方 → 接收方 | 接口 | 结果 |
 | --- | --- | --- | --- |
@@ -12,7 +12,8 @@ M2 覆盖下表的 Web 登录、内部状态接口和两跳失效事件。M3 增
 | M2 | oiam → 并蒂莲认证后端 | `POST /internal/v1/subject-status` | 核实主体状态和安全版本 |
 | M2 | 雅集后端 → oiam | `POST /internal/v1/access-status` | 按主体或平台会话核实应用准入 |
 | M2 起，M4 联合验收 | 并蒂莲认证后端 → oiam → 雅集后端 | 两跳各自 `POST /internal/v1/identity-events` | 登录退出、换号、主体停用、删除、改密和恢复 |
-| M3 查询，M4 受控写入 | 并蒂莲雅集网关 → oiam | `POST /internal/v1/delegations` | 一次性用户委托断言 |
+| M3 查询 | 并蒂莲雅集网关 → oiam | `POST /internal/v1/delegations` | 一次性用户委托断言 |
+| M4 | 网关、oiam、雅集、并蒂莲认证后端 | 独立 /internal/v3/，见下文 | 按决定和步骤核验 |
 | M3 | 并蒂莲雅集网关 → 雅集 OAuth Server | `POST /oauth/token` 新增 RFC 7523 授权类型 | 只签发本实例 MCP 访问令牌 |
 | M3 | oiam → 雅集后端 | `POST /internal/v2/delegation-capabilities` | 签发前确认支持只读委托与逐次回查 |
 | M3 | 雅集后端 → oiam | `POST /internal/v2/delegation-jwks`、`POST /internal/v2/access-status` | 仅委托公钥、兑换与逐次使用回查 |
@@ -186,3 +187,59 @@ M4 才接受 `purpose=reviewed_write`。申请和断言同时增加 `constraints
 - 并蒂莲先发布兼容版，增量增加可撤销登录、主体版本与持久事件，保留现有用户、凭据、绑定、业务外键、存储前缀及工作区。旧 JWT 在原有效期内只继续访问原服务。新 JWT 增加会话标识、签发时间和版本，覆盖长连接及重新连接。前端退出或换号先通知后端撤销，再清理本地状态。
 - 雅集使用隔离新实例和空库。按明确指定的平台主体配置管理员。联测密码、LDAP、UniGate 绑定与换号、同名不同主体、停用后恢复、事件延迟和跨服务停机。M3 再验证 Web 和 MCP 并发首用。
 - 并蒂莲兼容版与集成版必须识别相同迁移头。保留增量数据与未投递记录，演练兼容版、集成版、回退兼容版和再次升级。停用集成后，原登录、聊天、文件和绑定继续工作，已撤销凭据持续失效。
+
+## M4 受控写入 v3
+
+[共享报文、操作表和反例](m4.json) · [Python 摘要校验](test_m4.py) · [oiam 接入](../docs/m4.md)。在 oiam 运行 `python3 contracts/test_m4.py`。示例为合成数据，时间为固定测试时钟。负例沿用 M3 顶层覆盖规则，`flows.<示例名>.<操作点号后的部分>` 选取步骤。supported 表示本版可实现的精确组合，只有实时协商成功才能用。original 表示保留现有独立入口，denied 表示此委托明确拒绝。两者都不能申请 v3。未列操作一律拒绝。试点互动一旦选择委托，任何拒绝、未知、超时均停止，严禁借旧 OAuth、其他主体或更宽 scope 重做。
+
+| 混跑组合 | 结果 |
+| --- | --- |
+| 任意一端只有 M2 | 原 Web 和第三方同意，不能委托 |
+| 全部有 M3，任一端缺 v3 或具体步骤 | 只走原 v1 申请、v2 状态的两工具查询。v3 缺路径、字段、能力或状态即关闭该写入 |
+| 全部支持对应 v3 且主体与类别均放行 | 新路径预览，确认后逐步签发、兑换与回查。M3 仍原样执行 |
+
+沿用 M3 证书、固定登记、两套 CA、独立签名密钥、16 KiB 上限、时间及超时预算。v1 申请已经封闭，不能扩展后指望旧端执行约束。v3 只在独立 mTLS 监听提供下表 POST，路径前缀 /internal/v3/。每次独立 X-Request-ID，严格 JSON 对象，字段逐层封闭，禁重复、大小写变体、null、空标识、错误类型、代理身份、Cookie、认证头、跳转与缓存。不得向模型、浏览器、工具参数、容器、日志或追踪交付任何证明或委托凭据。业务参数只由可信后端组装。
+
+| 路径 | 发起 → 接收 | 必须执行 |
+| --- | --- | --- |
+| delegation-capabilities | oiam → 雅集 | 每次建上下文、签发、兑换及使用时，按操作精确回显 m4.json 六字段。仅支持该操作完整校验和必要前后步骤才可回显，禁递归。停用返回 403，oiam 对不可用或不符返回 503 |
+| review-context | ai-cloud-yaji → oiam | 从当前本人互动取得四引用，加 client_id、resource 和首步选择 operation、target、revision?。回查 v1 session-status，锁定准入、总委托和分类策略，复用 platform_sid。返回身份、版本、三代次、随机 decision_id 与最晚决定时间（最多 300 秒，受会话限制）。只记录预览上下文，无断言、授权或雅集业务写入 |
+| review-facts | ai-cloud-yaji → 雅集 | **新增专用内部入口**，仅此证书，仅 kind=preview 或 result，传原首步选择与 decision_id。result 另带原步骤 idempotency_key，可附 operation_id。先回查下一行，按返回的 (iss,sub) 核对本人成员及雅集实时权限。返回 member_id 与受限 basis 或结果。无 Web、旧绑定、MCP 通用读权限要求。不初始化成员或业务数据，尚无成员时仅新建私稿可返回空 member_id，兑换才原子开户 |
+| review-status | 雅集 → oiam | 原首步选择与 decision_id 必须命中同一上下文。实时核实来源登录、准入、版本、代次、期限，成功返回 review-context 响应加 active、checked_at。只供上述受限读取，不能据此写入 |
+| delegations | ai-cloud-yaji → oiam | 原四引用、固定目标、purpose=reviewed_write、单一 scope、原三代次与期限、完整 constraints。带独立 Idempotency-Key，沿用 M3 占用、24 小时、并发与丢包语义。成功字段见样例。签发前必须通过下两行适用的检查 |
+| decision-status | oiam → ai-cloud-auth | 在 issue、exchange、use 三阶段逐次核实。完整正文见样例，stage 取当前阶段。只接受认证后端以其独立证书返回的实时正向确认 |
+| review-receipt | oiam → 雅集 | 仅派生子步骤，签发前核实前序步骤已经提交，按原主体、实例、previous_key、decision_id、前序快照和 operationId 查询不可变回执，核对唯一产物与子步骤目标。不得触发回查环或执行写入 |
+| access-status | 雅集 → oiam | 每次兑换、每次 MCP 请求及变更提交前，以已验用户声明或持久令牌记录生成请求。v2 字段加原三代次、期限、constraints，mode=delegation。成功完整回显，expires_at 不晚于原证明、会话与决定。禁止用 v1/v2 或预览状态替代 |
+
+**决定权。** 并蒂莲认证后端在可信存储中将上下文、原主体及登录、工作区、对话、互动、目标、原始预览、精确参数、每步派生规则和期限固定在一起。网关校验本人仍在当前互动，禁止代看、定时任务或模型代点。展示实际内容、范围、副作用和审批提示，经本人显式确认（同源、CSRF 和并发版本检查）才原子标记已核准。任何变化、取消、过期、退出或互动结束使决定失效，不延长、不转移到新上下文。每次 decision-status 从权威记录比对请求全部值、复核当前互动和实际资料，确认该步仍可执行，不能把收到的摘要直接回签。雅集独立重建参数和实时事实，比较摘要及当前任务，核验权限、封禁和审批。oiam 不加载文件或裁决角色，只检查身份、策略、结构、顺序、权威响应及持久绑定。
+
+**摘要和类型。** H(x) 为无 BOM 的 UTF-8 紧凑 JSON 的 SHA-256 小写十六进制。键限 ASCII，递归按键排序，数组保序，字符串按原 Unicode 标量保留（无 Unicode 或换行转换），仅转义引号、反斜线和 U+0000–001F，采用 JSON 短转义优先、其余小写十六进制。整数在安全范围内，无浮点、指数、负零、null 或重复键。对应 Python 的 json.dumps(x, sort_keys=True, ensure_ascii=False, separators=(',',':')) 和 Go jsontext.Value.Canonicalize 的该子集。时间用 UTC Unix 秒，版本、代次和 revision 均为正整数。引用和对象 ID 见 types，四引用须使用不透明 ID，不能包含真实路径。带前缀的 ID 须有非空后缀。decision_id 为 22–128 位随机 URL 安全标识。所有操作的 target 和 snapshot 都是对象，表中字段必填，问号仅表示条件字段。无隐式参数，constants 中的默认值必须显式物化。正文、附件、路径、审阅卡片都不能进入 JWT。
+
+- interaction_hash = H([login_sid,workspace_id,conversation_id,turn_id])。两种权威核准（decision-status 与 review-receipt）成功只返回 {active:true,checked_at,request_hash:H(请求对象)}，须命中本次完整请求。失败为 {active:false,checked_at}。时间须是本次调用内的核实时间，容差 2 秒，不延长任何期限。异常、非 200、字段或摘要不符返回 503。明确否定签发返回 403 access_denied，状态查询返回 200 inactive。建上下文时无效来源登录返回 403 login_required，已有上下文的会话失效后申请返回 403 access_denied，结构或未知操作 400 invalid_request，静态目标或证书不符 403 forbidden，过期决定签发 410 expired。重复申请 409 already_used，变参 409 idempotency_conflict。
+- constraints 固定为 {decision_id,operation,target,snapshot,idempotency_key,revision?}。snapshot.basis=H(预览事实)，payload=H(以下规定的有效载荷)，两步共享同一快照。业务键为字符串 m4- 拼接 H([decision_id,operation])。它与申请头和两个独立 jti 各自不同。一个决定只允许首步和表定的唯一后继，原步骤再次申请只能同参同业务键。请求丢包不能取回凭据，先查结果，不能用新业务键重做。
+
+### 操作表的读法
+
+每行的 `target`、`snapshot`、`arguments` 和 `receipt` 列出对象字段名。前三者只允许列出的字段，回执另有必填 `operationId`。`revision=true` 表示约束顶层必须有同一个正整数修订，false 时必须省略。`action` 是业务动作，只有 `arguments` 包含同名字段时才发送它。start 传 `goal`，直接工具由工具名确定动作。各行的 `scope` 是完整的单值，不拼接 read。`operation_id?` 仅派生自本决定 start 的 advance 必填。既有任务的 advance 禁止包含它。
+
+| 字段 | 类型及约束 |
+| --- | --- |
+| `target` 中的 ID | `types.id` 字符串，按 `types.prefixes` 检查 ID 种类。MCP 的 workId、versionId、versionContextId、issueId、topicId、taskId 分别取绑定 ID，不做别名、标签、最新版本或大小写替换 |
+| `target.intent`、`snapshot` 各值 | `types.digest` 字符串。`expectedSnapshot` 来自雅集，大小写和原值保持不变。`version_digest` 和版本回执 `digest` 则使用带 `sha256:` 前缀的版本摘要 |
+| `title`、`body`、`content`、`path` | Unicode 字符串。标题和正文在预览之前去首尾 ASCII 空格、制表符、CR、LF，按 Unicode 标量计长，之后不再修剪。文件文本与文件名不改写。仅允许单个非隐藏、无斜杠、反斜杠或控制字符的 Markdown 包内文件名，禁止用户目录路径 |
+| `files`、`license`、`creation`、`workCard` | files 为单元素数组，元素固定为 {path,encoding,content}。其余三个为对象，分别取 constants.licenses 之一、空对象及精确 {workId,versionId}。allowFork 和 publish 为 JSON 布尔值 false |
+| 结果 | 编号 number 和 revision 为正整数。任务 status 为 active、waiting、completed 或 cancelled，waiting 时必须有 approval_id。未提交或未知状态不返回伪造回执。雅集按当前本人和可见性裁剪结果 |
+
+### 三类完整流程
+
+1. **私稿**。flows.draft 从当前工作区读取本人选定的单一 Markdown，重新读取并逐字节比对，先预览后保存。title 去首尾空白后 1–80 字，kind=doc、allowFork=false。intent=H({title,kind,allowFork})，首步无 work_id，basis 固定为 {intent,visibility:"private"}。payload 输入是 {work,version}，分别为去业务键的创建参数和去 workId 与业务键的版本参数。只收一个安全相对文件名、utf8、至多 128 KiB，显式 v1.0.0、publish=false、空 creation 和表定许可之一。雅集核对首步 intent，按已保存的创建参数和实际版本重算整体 payload。仅在本人私有、标题和类型不变、无版本且原创建回执精确匹配时，使用其 work_id、operation_id 和原 intent 申请 draft.version。成功须仅一个 ready、未发版版本，核对本人、许可、文件清单与摘要。不能追加、发版或公开。技能、复用与附件保留原路径。
+2. **社区**。flows.comment 的 issue_id 由固定作品和版本下的可见讨论取得。basis 为 target 加 version_digest 和 thread_revision（雅集对当前讨论 ID、所属版本、可见性、锁定、更新时间、内容和回复修订的权威摘要，讨论尚不存在时取作品讨论设置修订的摘要）。payload 为去业务键的完整实际参数。body 去首尾空白后 1–4000 字，issue 另有 2–120 字的 title，versionContextId 取固定版本。comment 只收 issueId、body 和键，必须复核所属作品、版本和实际可见性。topic 固定 workCard={workId,versionId}，reply 只指定 topicId 和正文及键。二者只允许公开，提示参与者通知。issue 与 comment 明示 internal 或 public，公开必须提示。只返回对应讨论、反馈或回复 ID、编号和操作回执。复测、证据、派生、修复和自动结单不在本流程。
+3. **私有发版与整件转公开**。按 flows.publish → 独立 flows.finish → 另一次 flows.share 依次确认。每个 goal 分开，禁止沿 nextAction 自动推进。仅单固定版本、当前私有、无冲突且雅集 yaji_preview_action 允许时，按样例投影 basis，包含精确 action、digest、work_revision、范围、当前和条件结果、审批要求和替换对象，缺默认版本或替换审批用空字符串。展示默认版、公开版本集合、问题范围和替换审批影响。publish 只允许 ready → 私有 published，share 只允许已发版且条件公开集合恰为该版。expectedSnapshot 是雅集原始 64 位十六进制 snapshot，原样进入 snapshot、payload 和 advance 参数。start 只登记同 goal 任务，不能向此工具传 expectedSnapshot，雅集仍要在锁内核对影响。payload 按样例合并 start 参数与 action、expectedSnapshot。凭已核实回执绑定唯一 task_id、operation_id、revision=1，再复核任务与影响后仅允许对应 advance。已有任务直接预览 advance，禁止 operation_id，在 basis 与 payload 中均追加 taskId、revision。finish/cancel 独立确认，basis 及 payload 按 flows.finish，不能携带 expectedSnapshot。所有已有任务的 revision 必须与调用相同，提交后核实 +1 及步骤记录。等待审批只报告 waiting 与 approval_id，不宣称已公开，审批及后续状态始终归雅集。
+
+**受限复核。** review-facts 只按首步精确目标取上述事实，禁止任意搜索、列表、初始化和标已读。result 仅按该本人、客户端、资源、原目标、原操作链与已存业务键查一笔，附 operation_id 时必须同笔。只回 committed 加表中 receipt 和 operationId（任务可含 approval_id），或 pending、unknown、failed，不返回正文和传输地址。雅集在同一事务持久化幂等记录、绑定、业务结果和回执，重放也需当前可见性。未知先按原键或对应 operationId 对账，绝不换键或自动重做。只有明确未提交且决定仍有效才可同键同参继续。上下文失效后可在重新核实的同主体同目标预览上下文中只读查原回执，不能继承旧决定；停写时冻结自动流程，用雅集受控审计对账。
+
+### 兑换、逐次使用和关闭
+
+沿用 M3 独立 RS256 双证明、JWKS、精确 aud 和表单，两个声明集都强制 profile=yaji-reviewed-write-v3，客户端证明还须带user_jti（值必须等于雅集验签通过的用户证明 jti），两个 jti 不同且各自去重。两份证明均最多 60 秒，客户端证明不晚于用户证明。原子消费并实时回查后，仅签发绑定该成员、原证明及完整约束的独立不透明令牌，最多 60 秒且不晚于两证明、决定及会话，无刷新、不缓存。错误沿用 OAuth 分类。网关核对 member_id、resource、scope、期限及精确工具集。仅允许 M3 的协议握手方法及本步单一工具的发现、调用，拒绝 profile 扩权、额外参数及 _meta 覆盖。yaji:publish 与 yaji:feedback 只是必要条件。雅集在事务内锁定目标、复算预览、检查实际参数和幂等，提交前最后一次 use 通过才执行。不得以普通 OAuth 路由、Web 或 read 状态替代。
+
+应用准入版本、主体安全版本、总委托 delegation_generation、分类 write_generation、服务启动 write_epoch 及决定期限分别锁定，不得以新值刷新旧决定。分类停写只影响对应类别，总撤销覆盖所有内置授权。关停先停止新互动、持久撤销、雅集作废授权族，再停服务。本地撤销先于 oiam 最终锁内检查提交则拒绝。并蒂莲决定撤回以最后一次权威回查为界。已通过最终核验的在途事务仍可能提交，雅集本地撤销和业务锁继续生效。无跨库原子回滚，已提交结果保留并按原键对账，严禁为补偿擅自删除或发布。

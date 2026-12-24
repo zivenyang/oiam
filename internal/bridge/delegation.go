@@ -15,6 +15,7 @@ import (
 )
 
 type DelegationAPI interface {
+	WriteAPI
 	Delegate(context.Context, v1.DelegationRequest, string) (v1.Delegation, error)
 	DelegationStatus(context.Context, v2.AccessRequest) (v2.AccessResponse, error)
 	DelegationKeys(context.Context) (jose.JSONWebKeySet, error)

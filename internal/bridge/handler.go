@@ -13,6 +13,7 @@ import (
 	"github.com/zivenyang/oiam/internal/config"
 	"github.com/zivenyang/oiam/internal/v1"
 	"github.com/zivenyang/oiam/internal/v2"
+	"github.com/zivenyang/oiam/internal/v3"
 )
 
 const (
@@ -67,6 +68,8 @@ func dispatch(ctx context.Context, r *http.Request, api API) (any, error) {
 	}
 	// Route on the exact path without ServeMux's canonicalizing redirects.
 	switch r.URL.Path {
+	case v3.DelegationPath, v3.ContextPath, v3.ReviewPath, v3.AccessPath:
+		return dispatchWrite(ctx, r, peer, api)
 	case v1.DelegationPath, v2.KeysPath, v2.AccessPath:
 		return dispatchDelegation(ctx, r, peer, api)
 	case confirmPath:

@@ -159,6 +159,7 @@ func (s Store) Cleanup(ctx context.Context) error {
 		"DELETE FROM access_tokens WHERE expires_at <= now()",
 		"DELETE FROM confirmation_keys WHERE expires_at <= now()",
 		"DELETE FROM delegation_requests WHERE retain_until <= now()",
+		"DELETE FROM write_reviews WHERE deadline <= now() - interval '24 hours'",
 	} {
 		if _, err := s.Pool.Exec(ctx, query); err != nil {
 			return err

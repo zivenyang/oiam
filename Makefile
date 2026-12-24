@@ -1,7 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser m3 m3-dev m3-joint
+.PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser m3 m3-dev m3-joint m4
 
 help:
+	@echo "make m4            Check reviewed-write vectors, migration, CLI and mTLS peers"
 	@echo "make m3-joint      Check sibling working trees, browser SSO, Chat, files and rollback"
 	@echo "make m3            Exercise delegation contracts, keys, CLI and mTLS with a disposable DB"
 	@echo "make m3-dev        Start the local M2 stack with read delegation enabled"
@@ -26,6 +27,10 @@ m2:
 
 m3:
 	@./scripts/integration.sh -v -run '^TestM3' ./...
+
+m4:
+	@python3 contracts/test_m4.py
+	@./scripts/integration.sh -v -run '^TestM4' ./...
 
 m3-joint:
 	@./scripts/m3-joint.sh

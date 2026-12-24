@@ -9,6 +9,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5"
 	"github.com/zivenyang/oiam/internal/v1"
+	"github.com/zivenyang/oiam/internal/v3"
 )
 
 var ErrDelegationKeyLimit = errors.New("delegation JWKS exceeds 16 KiB, retry after retired keys expire")
@@ -16,7 +17,18 @@ var ErrDelegationKeyLimit = errors.New("delegation JWKS exceeds 16 KiB, retry af
 // SignDelegation only operates on the dedicated encrypted key family. The
 // caller keeps the signed value private until its issuance transaction commits.
 func (r *Ring) SignDelegation(ctx context.Context, tx pgx.Tx, claims v1.AssertionClaims) (string, string, error) {
-	if r.purpose != "delegation" || !v1.ValidJWTID(claims.JTI) {
+	return r.signDelegation(ctx, tx, claims.JTI, claims)
+}
+
+func (r *Ring) SignWrite(ctx context.Context, tx pgx.Tx, claims v3.Claims) (string, string, error) {
+	if claims.Profile != v3.Profile || claims.Purpose != v3.Purpose || !claims.Binding.Valid() || claims.Scope != claims.Constraints.Scope() || claims.Exp > claims.Deadline || claims.Exp <= claims.Iat || claims.Exp-claims.Iat > 60 {
+		return "", "", errKey
+	}
+	return r.signDelegation(ctx, tx, claims.JTI, claims)
+}
+
+func (r *Ring) signDelegation(ctx context.Context, tx pgx.Tx, jti string, claims any) (string, string, error) {
+	if r.purpose != "delegation" || !v1.ValidJWTID(jti) {
 		return "", "", errKey
 	}
 	kid, key, err := r.SigningTx(ctx, tx)

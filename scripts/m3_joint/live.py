@@ -222,11 +222,11 @@ class Lab:
         note(
             "PASS callback, four internal URI identities, separate OIDC, delegation and two gateway keys"
         )
-        assert await self.issuer_db.fetchval("select count(*) from schema_migrations") == 10
+        assert await self.issuer_db.fetchval("select count(*) from schema_migrations") == 11
         assert await self.rp_db.fetchval("select max(version) from schema_migrations") == 41
         assert await self.cloud_db.fetchval("select version_num from alembic_version") == "044"
         assert self.config.yaji_mcp_mode == "delegated_read" and self.config.auth_session_tracking
-        note("PASS 044 / 010 / 0041, delegated_read, web SSO, fixed resource, dual CA, pilot-0")
+        note("PASS 044 / 011 / 0041, delegated_read, web SSO, fixed resource, dual CA, pilot-0")
 
         async def session():
             async with self.factory() as db:
