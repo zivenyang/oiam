@@ -6,15 +6,19 @@
 
 ## 版本和隔离
 
-| 仓库 | 运行时 HEAD | 实际迁移及配置 |
-| --- | --- | --- |
-| 并蒂莲 | `f1c8aa2e` | 046，读为 `delegated_read` 或 `direct_read`，写为 `central` 或 `direct`，仅合成试点用户 |
-| 雅集 | `1762732c` 加 M4 工作树 | 0044，专用写登记，`manual` 或 `auto`，仅手动审批组另开本地登录供管理员使用 |
-| oiam | `b79e113` 加 M4 工作树 | 011，仅集中组运行。按试点主体启用 draft、community、publish、share |
+| 仓库 | 运行时 HEAD | 可复跑的收尾代码提交 | 实际迁移及配置 |
+| --- | --- | --- | --- |
+| 并蒂莲 | `f1c8aa2e` | `853a3e54d02f54cb2e0e79b680793973acc65b1b` | 046，读为 `delegated_read` 或 `direct_read`，写为 `central` 或 `direct`，仅合成试点用户 |
+| 雅集 | `1762732c` 加 M4 工作树 | `63d147d22a4ff5fbb2fbf8d33939f3c85ff1d0a1` | 0044，专用写登记，`manual` 或 `auto`，仅手动审批组另开本地登录供管理员使用 |
+| oiam | `b79e113` 加 M4 工作树 | `68adc3bc1a5fa77f4fbd14c1aace483678067e58` | 011，仅集中组运行。按试点主体启用 draft、community、publish、share |
 
-运行时三仓含未提交内容，单独检出上述 HEAD 无法复现。写入检查记录完整 HEAD、Git 可见文件摘要（排除顶层 docs/ 和 .env 系列）、四个 Go 可执行文件摘要与镜像 ID。回归与回退独立取样，期间新增了联调脚本并整理了并蒂莲测试夹具，源码摘要以各自记录为准。原始 M3.5 报告保留原迁移基线。写入验收后仅更新了根目录 README.md 的联调入口和 docs/ 文档。根目录 README.md 计入哈希，更新后 oiam 摘要为 `ee165765bd84f72c10cd920e84dad5b392046498d588131093b8e2a3b7b0181d`，程序和检查脚本未变。
+运行时三仓均含未提交内容。复跑请使用表中的收尾代码提交，保留相应 Git 历史。写入检查记录完整 HEAD、Git 可见文件摘要（排除顶层 docs/ 和 .env 系列）、四个 Go 可执行文件摘要与镜像 ID。回归与回退独立取样，期间新增了联调脚本并整理了并蒂莲测试夹具，源码摘要以各自记录为准。原始 M3.5 报告保留原迁移基线。写入验收后仅更新了根目录 README.md 的联调入口和 docs/ 文档。根目录 README.md 计入哈希，更新后 oiam 摘要为 `ee165765bd84f72c10cd920e84dad5b392046498d588131093b8e2a3b7b0181d`，程序和检查脚本未变。
 
 写入每组使用 PostgreSQL 14.17 私有套接字、独立产品库、临时 HTTPS 和 mTLS、独立 MinIO 及禁用网络的 user-env 临时容器。集中为三库，双边核对未创建 issuer 库、没有平台子进程或雅集平台配置。单独执行 direct 不构建 oiam。未对宿主全网抓包。只使用临时凭据、合成身份和测试文档。
+
+## 收尾复核
+
+已从三仓 Git 提交重新计算源码摘要。并蒂莲、雅集与写入记录一致。核算 oiam 摘要时将首页的一处说明按验收时的文字计入，结果也与原记录一致。收尾重跑了 `make m4-vectors`、10 项冻结文件摘要校验、两端向量逐字节比对、迁移文件与静态检查。四组写入、五部署回归和 046 带数据回退沿用各自实测记录，收尾未重复运行完整环境。
 
 ## 实测结果
 
@@ -43,7 +47,13 @@
 
 ## 复跑
 
-三仓同级，保留本轮工作树和历史提交。在 oiam 根目录运行。需要本地 Unix socket Docker、已缓存的 `postgres:16-alpine`、`minio/minio:RELEASE.2025-09-07T16-13-09Z`、`user-env:latest`、`rustfs/rustfs:1.0.7`，Go 1.27 依赖缓存、雅集 vendor、PostgreSQL 服务端工具、OpenSSL、Python、并蒂莲 backend/.venv 与 Agent 依赖或 uv 离线缓存、Node、Chrome、两端前端依赖。使用不含产品 .env 的隔离检出。非默认 PostgreSQL 设置 PG_BINDIR。五部署回归另需 Node 能解析 playwright-core 与 @modelcontextprotocol/sdk，可按本地安装设置 NODE_PATH。
+三仓同级，使用上表收尾代码提交并保留历史提交。在 oiam 根目录运行。需要本地 Unix socket Docker、已缓存的 `postgres:16-alpine`、`minio/minio:RELEASE.2025-09-07T16-13-09Z`、`user-env:latest`、`rustfs/rustfs:1.0.7`，Go 1.27 依赖缓存、雅集 vendor、PostgreSQL 服务端工具、OpenSSL、Python、并蒂莲 backend/.venv 与 Agent 依赖或 uv 离线缓存、Node、Chrome、两端前端依赖。使用不含产品 .env 的隔离检出。非默认 PostgreSQL 设置 PG_BINDIR。五部署回归另需 Node 能解析 playwright-core 与 @modelcontextprotocol/sdk，可按本地安装设置 NODE_PATH。
+
+复跑依赖以下历史提交。仅下载源码归档无法完成迁移和回退检查。
+
+- 迁移基线为 oiam `6100fe13`、雅集 `ff7925b8` 和并蒂莲 `5a417f33`。
+- 五部署历史回退另需并蒂莲 `3310f2a2`、`36ec7f96`、`ce95732d`、`6f4c2879`、`a0fdadf6`、`3d11d42c` 和 `6892cbea`。
+- 046 回退另需并蒂莲兼容版 `d36fe5ea` 与功能基线 `18ead3b7`。联合运行器还需本次收尾提交中的 `reviewed_stack` 夹具。
 
 ~~~sh
 make m4
