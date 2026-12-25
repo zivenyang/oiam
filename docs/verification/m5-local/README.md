@@ -1,6 +1,6 @@
 # M5 本仓独立验证
 
-2026-12-24，oiam 分支 codex/m2-web-sso，基线 540eea9 加本次工作树。ai-cloud feat/reviewed-yaji-writes 853a3e54 / 046、yaji codex/m2-oiam 63d147d2 / 0044 只读核对，首尾均无工作树变更。**本仓独立验收通过，真实产品 M5 联合验收待接入。**
+2026-12-24，oiam 分支 codex/m2-web-sso，基线 540eea9 加本次工作树。ai-cloud feat/reviewed-yaji-writes 853a3e54 / 046、yaji codex/m2-oiam 63d147d2 / 0044 只读核对，首尾均无工作树变更。**本仓独立验收通过。** 后续已于 2026-12-25 完成[三仓本机联合验收](../m5-joint-20261225/README.md)。以下保留独立验收当时的结果。
 
 [命令和依赖](../../m5-operations.md) · [冻结交接](../../m5.md) · [完整 SHA-256 清单](../../../contracts/m5.sha256) · [脱敏测试摘录](checks.txt)
 
@@ -18,4 +18,4 @@
 
 **证据边界**　助手由伪终端输入本地测试口令及确认，集中交接由测试来源通过 mTLS 模拟真实本人已确认的上下文。未验证真实来源确认页、真实并蒂莲聊天、多客户端雅集数据库、实际业务 ACL 和真实第三方平台。没有重跑 M4 四组产品联合写、五部署全量产品或 046 兼容副本。旧专项覆盖 M4 分类停写、确认与业务规则。本轮未验证多守护进程、长断网、正式代理或生产恢复。
 
-`make m5-joint` 实测返回 BLOCKED，缺少并蒂莲 backend/tests/fixtures/m5.json、雅集 backend/internal/api/testdata/oiam-m5.json 与 M5_DRIVER。此检查与独立验收分开。两仓接入后按[联合证据要求](../../m5-operations.md#联合入口)实跑，当前没有产品通过声明。
+`make m5-joint` 实测返回 BLOCKED，缺少并蒂莲 backend/tests/fixtures/m5.json、雅集 backend/internal/api/testdata/oiam-m5.json 与 M5_DRIVER。此检查与独立验收分开。当时未作产品通过声明。后续已按[联合证据要求](../../m5-operations.md#联合入口)补齐驱动及副本。

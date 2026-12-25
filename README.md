@@ -12,7 +12,7 @@ oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平�
 
 [M4 受控写入与独立验收](docs/m4.md) · [集中 v3](contracts/m4-central.md) · [双边写 v1](contracts/m4-direct.md) · [两端接入清单](docs/m4-integration.md)。契约已冻结，四类写入均默认关闭。运行 `make m4-direct` 离线核对双边向量与合成对端。运行 `make m4-joint MODE=all` 验证集中与双边写入。两种路径各自通过人工和自动审批配置，详见[本机联合报告](docs/verification/m4-joint-20261224/README.md)。
 
-[M5.0 契约与两仓交接](docs/m5.md) · [集中管理、参考程序和联合入口](docs/m5-operations.md) · [独立验证](docs/verification/m5-local/README.md)。012 支持显式多方只读委托，默认关闭。运行 `make m5` 验证迁移、撤销和两种模式的独立参考端。真实产品联合验收待两仓接入。
+[M5.0 契约与两仓交接](docs/m5.md) · [集中管理、参考程序和联合入口](docs/m5-operations.md) · [独立验证](docs/verification/m5-local/README.md)。012 支持显式多方只读委托，默认关闭。运行 `make m5` 验证迁移、撤销和两种模式的独立参考端。双边与集中均已通过[本机三仓联合验收](docs/verification/m5-joint-20261225/README.md)，第二客户端和知识库使用参考程序。复跑前按报告准备同一提交的回归记录。
 
 ## 运行和验证
 

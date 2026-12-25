@@ -70,7 +70,7 @@ export OIAM_M5_PYTHON="$(uv run --offline --with 'PyJWT>=2.10,<3' --with cryptog
 
 ## 联合入口
 
-三仓同级时，在 oiam 根目录执行 `M5_DRIVER="$PWD/scripts/m5_joint/driver.py" make m5-joint MODE=all`。按[联合验收报告](verification/m5-joint-20261225/README.md#复跑)准备同一源码的 M3.5、M4 和并蒂莲 047 回退报告。可用 M5_EVIDENCE_DIR 指定三份文件所在的本地目录。内置驱动默认检查 docs/verification/m5-joint-20261225 下的记录。HEAD 或工作树源码变化后须重新生成对应证据。运行时按模式重建临时库并启动产品与参考端，拒绝缺失、失败、过期或重复的检查项。仅调试产品链路时可执行 `./scripts/m5_joint/run.sh all`。
+三仓同级时，先按[联合验收报告](verification/m5-joint-20261225/README.md#复跑)设置新的 `M5_EVIDENCE_DIR`，为当前提交生成 M3.5、M4 和并蒂莲 047 回退记录。再在 oiam 根目录执行 `M5_DRIVER="$PWD/scripts/m5_joint/driver.py" make m5-joint MODE=all`。默认目录保存的是收尾提交前的原始记录，直接用于新 HEAD 会被拒绝。运行时按模式重建临时库并启动产品与参考端，拒绝缺失、失败、过期或重复的检查项。仅调试产品链路时可执行 `./scripts/m5_joint/run.sh all`。
 
 内置驱动另接收本机 Go、uv 缓存路径和可选的 PG_BINDIR、M5_EVIDENCE_DIR。双边网络验证依赖 macOS sandbox-exec。其他环境可提供经过审阅的本地驱动，保留同样的出站隔离及验收要求。
 
