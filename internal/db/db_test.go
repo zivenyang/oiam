@@ -87,8 +87,8 @@ func TestCheckIssuerBeforeUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Existing sessions must stay usable, while expired and revoked ones
-	// must retain their single-use source references after cleanup.
+	// M2 retires all M1 sessions. Both live and revoked sessions must
+	// retain their single-use source references through the upgrade.
 	if _, err := pool.Exec(ctx, `INSERT INTO subjects(id) VALUES (gen_random_uuid());
 		INSERT INTO platform_sessions(subject,security_version,source_hash,logout_hash,auth_time,expires_at,revoked_at)
 		SELECT id,1,sha256(i::text::bytea),sha256(i::text::bytea),now()-interval '1 hour',

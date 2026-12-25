@@ -1,0 +1,222 @@
+{
+  "gateway": "spiffe://oiam.local/ai-cloud-yaji",
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Request-ID": "example-request",
+    "Idempotency-Key": "example-delegation-key"
+  },
+  "delegations": {
+    "request": {
+      "login_sid": "example-login",
+      "workspace_id": "example-workspace",
+      "conversation_id": "example-conversation",
+      "turn_id": "example-turn",
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "purpose": "read",
+      "scope": "yaji:read"
+    },
+    "response": {
+      "assertion": "USER_JWT",
+      "expires_at": 1800000060,
+      "platform_sid": "00000000-0000-4000-8000-000000000002",
+      "subject_version": 7,
+      "policy_version": 3
+    }
+  },
+  "delegation-capabilities": {
+    "request": {
+      "iss": "https://issuer.example.test",
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "profile": "yaji-read-v2"
+    },
+    "response": {
+      "iss": "https://issuer.example.test",
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "profile": "yaji-read-v2"
+    }
+  },
+  "assertion": {
+    "header": {
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "delegation-example"
+    },
+    "claims": {
+      "iss": "https://issuer.example.test",
+      "sub": "00000000-0000-4000-8000-000000000001",
+      "aud": "https://rp.example.test/oauth/token",
+      "iat": 1800000000,
+      "exp": 1800000060,
+      "jti": "example-user-assertion-00001",
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "scope": "yaji:read",
+      "purpose": "read",
+      "platform_sid": "00000000-0000-4000-8000-000000000002",
+      "subject_version": 7,
+      "policy_version": 3
+    }
+  },
+  "client_assertion": {
+    "header": {
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "gateway-example"
+    },
+    "claims": {
+      "iss": "ai-cloud-yaji",
+      "sub": "ai-cloud-yaji",
+      "aud": "https://rp.example.test/oauth/token",
+      "iat": 1800000000,
+      "exp": 1800000060,
+      "jti": "example-client-assertion-02"
+    }
+  },
+  "exchange": {
+    "request": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "USER_JWT",
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "scope": "yaji:read",
+      "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      "client_assertion": "CLIENT_JWT"
+    },
+    "response": {
+      "access_token": "OPAQUE_TOKEN",
+      "token_type": "Bearer",
+      "expires_in": 300,
+      "scope": "yaji:read",
+      "resource": "https://rp.example.test/mcp",
+      "member_id": "example-member"
+    }
+  },
+  "access-status": {
+    "request": {
+      "iss": "https://issuer.example.test",
+      "sub": "00000000-0000-4000-8000-000000000001",
+      "application_id": "yaji",
+      "mode": "delegation",
+      "platform_sid": "00000000-0000-4000-8000-000000000002",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "purpose": "read",
+      "scope": "yaji:read",
+      "assertion_jti": "example-user-assertion-00001",
+      "stage": "exchange"
+    },
+    "response": {
+      "iss": "https://issuer.example.test",
+      "sub": "00000000-0000-4000-8000-000000000001",
+      "application_id": "yaji",
+      "mode": "delegation",
+      "platform_sid": "00000000-0000-4000-8000-000000000002",
+      "subject_version": 7,
+      "policy_version": 3,
+      "client_id": "ai-cloud-yaji",
+      "resource": "https://rp.example.test/mcp",
+      "purpose": "read",
+      "scope": "yaji:read",
+      "assertion_jti": "example-user-assertion-00001",
+      "stage": "exchange",
+      "active": true,
+      "checked_at": 1800000000,
+      "expires_at": 1800000900
+    }
+  },
+  "use": {
+    "iss": "https://issuer.example.test",
+    "sub": "00000000-0000-4000-8000-000000000001",
+    "application_id": "yaji",
+    "mode": "delegation",
+    "platform_sid": "00000000-0000-4000-8000-000000000002",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "ai-cloud-yaji",
+    "resource": "https://rp.example.test/mcp",
+    "purpose": "read",
+    "scope": "yaji:read",
+    "assertion_jti": "example-user-assertion-00001",
+    "stage": "use"
+  },
+  "inactive": {
+    "active": false,
+    "checked_at": 1800000001
+  },
+  "tools": [
+    {
+      "name": "yaji_whoami",
+      "arguments": {}
+    },
+    {
+      "name": "yaji_list_my_works",
+      "arguments": {
+        "limit": 50,
+        "cursor": "example_cursor"
+      }
+    }
+  ],
+  "negative": [
+    {"target":"delegations.request","patch":{"sub":"00000000-0000-4000-8000-000000000001"},"status":400,"error":"invalid_request"},
+    {"target":"delegations.request","patch":{"turn_id":null},"status":400,"error":"invalid_request"},
+    {"target":"delegations.request","patch":{"purpose":"reviewed_write"},"status":403,"error":"forbidden"},
+    {"target":"delegations.request","patch":{"resource":"https://rp.example.test/mcp/"},"status":403,"error":"forbidden"},
+    {"target":"delegation-capabilities.response","patch":{"profile":null},"status":503,"error":"temporarily_unavailable"},
+    {"target":"assertion.header","patch":{"alg":"HS256"},"status":400,"error":"invalid_grant"},
+    {"target":"assertion.claims","patch":{"aud":"https://rp.example.test/mcp"},"status":400,"error":"invalid_grant"},
+    {"target":"assertion.claims","patch":{"jti":"012345678901234567890"},"status":400,"error":"invalid_grant"},
+    {"target":"assertion.claims","patch":{"exp":1800000061},"status":400,"error":"invalid_grant"},
+    {"target":"client_assertion.header","patch":{"kid":null},"status":400,"error":"invalid_client"},
+    {"target":"client_assertion.claims","patch":{"jti":"x"},"status":400,"error":"invalid_client"},
+    {"target":"client_assertion.claims","patch":{"sub":"yaji-web"},"status":400,"error":"invalid_client"},
+    {"target":"client_assertion.claims","patch":{"aud":["https://rp.example.test/oauth/token"]},"status":400,"error":"invalid_client"},
+    {"target":"exchange.request","patch":{"scope":"yaji:publish"},"status":400,"error":"invalid_scope"},
+    {"target":"exchange.request","patch":{"resource":"https://other.example.test/mcp"},"status":400,"error":"invalid_target"},
+    {"target":"access-status.request","patch":{"mode":"session"},"status":400,"error":"invalid_request"},
+    {"target":"access-status.request","patch":{"assertion_jti":null},"status":400,"error":"invalid_request"},
+    {"target":"access-status.request","patch":{"policy_version":4},"status":200,"error":"inactive"},
+    {"target":"use","patch":{"assertion_jti":"another-assertion"},"status":200,"error":"inactive"}
+  ],
+  "errors": [
+    {
+      "status": 409,
+      "response": {
+        "error": "already_used",
+        "request_id": "example-request"
+      }
+    },
+    {
+      "status": 409,
+      "response": {
+        "error": "idempotency_conflict",
+        "request_id": "example-request"
+      }
+    },
+    {
+      "status": 403,
+      "response": {
+        "error": "login_required",
+        "request_id": "example-request"
+      }
+    },
+    {
+      "status": 403,
+      "response": {
+        "error": "access_denied",
+        "request_id": "example-request"
+      }
+    },
+    {
+      "status": 503,
+      "response": {
+        "error": "temporarily_unavailable",
+        "request_id": "example-request"
+      }
+    }
+  ]
+}

@@ -49,7 +49,10 @@ func TestKeyDerivationAndServerOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.WrapKey == c.CryptoKey || c.WrapKey == [32]byte{} || c.CryptoKey == [32]byte{} {
+	if c.DelegationAdminCheck == [32]byte{} || c.DelegationAdminCheck == c.WrapKey || c.DelegationAdminCheck == c.CryptoKey || c.DelegationAdminCheck == c.DelegationWrapKey {
+		t.Fatal("admin verifier must be independent")
+	}
+	if c.DelegationWrapKey == [32]byte{} || c.DelegationWrapKey == c.WrapKey || c.DelegationWrapKey == c.CryptoKey || c.WrapKey == c.CryptoKey || c.WrapKey == [32]byte{} || c.CryptoKey == [32]byte{} {
 		t.Fatal("missing or shared derived key")
 	}
 	t.Setenv("OIAM_LISTEN_ADDR", "")
@@ -61,12 +64,12 @@ func TestKeyDerivationAndServerOptions(t *testing.T) {
 	t.Setenv("OIAM_TLS_CERT_FILE", "server.pem")
 	t.Setenv("OIAM_TLS_KEY_FILE", "server.key")
 	restart, err := config.Load(true)
-	if err != nil || restart.WrapKey != c.WrapKey || restart.CryptoKey != c.CryptoKey || restart.ListenAddr != "127.0.0.1:18090" {
+	if err != nil || restart.DelegationAdminCheck != c.DelegationAdminCheck || restart.DelegationWrapKey != c.DelegationWrapKey || restart.WrapKey != c.WrapKey || restart.CryptoKey != c.CryptoKey || restart.ListenAddr != "127.0.0.1:18090" {
 		t.Fatal("server and CLI do not share stable keys or default address")
 	}
 	t.Setenv("OIAM_ISSUER", "https://another.example.test")
 	other, err := config.Load(false)
-	if err != nil || other.WrapKey == c.WrapKey || other.CryptoKey == c.CryptoKey {
+	if err != nil || other.DelegationAdminCheck == c.DelegationAdminCheck || other.DelegationWrapKey == c.DelegationWrapKey || other.WrapKey == c.WrapKey || other.CryptoKey == c.CryptoKey {
 		t.Fatal("keys not bound to issuer")
 	}
 	t.Setenv("OIAM_LISTEN_ADDR", "127.0.0.1:99999")

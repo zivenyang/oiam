@@ -1,0 +1,99 @@
+contracts/m4-central.md: OK
+contracts/m4-business.md: OK
+contracts/m4-direct.md: OK
+contracts/m4.json: OK
+contracts/m4-direct.json: OK
+contracts/test_m4.py: OK
+contracts/test_m4_direct.py: OK
+contracts/test_m4_state.py: OK
+contracts/m4_direct_test.go: OK
+contracts/m4_peer_test.go: OK
+M3.5 migration sources intact: 044 + 045 + 046 / 010 + 011 / 0041 + 0042 + 0043 + 0044
+user-env:latest sha256:47b79e428e880d472787e26ab618203a7363ba1f75255696e718b26de0fe8220
+minio/minio:RELEASE.2025-09-07T16-13-09Z sha256:d435a8054a23059612826afa14db6e318ee9a14e7f0650495ffdd84e74b993ce
+postgres (PostgreSQL) 14.17 (Homebrew)
+go version go1.27.1 darwin/arm64
+v24.19.0
+oiam b79e113d9549e1d29b1c5cd663aa6c8719ad932b changes=42
+source (excluding docs/ and .env*) 9ce6ce2a62d9e1fcff0d1635f0456f727d5c9614ae9d368ba6ab88e465dd098c
+ai-cloud f1c8aa2e3a77c49debf3ef2880030aabf0f0c4ae changes=1
+source (excluding docs/ and .env*) 9da13958e667f0c581d57c266a6ff983928a516b103b40154b5ac23b847ba061
+yaji 1762732c44ad7daac63652927df5f2ad7ca97ab2 changes=55
+source (excluding docs/ and .env*) bc38fd85cec8f126b211dbcabb2d0a2ccd7db0bae51c2bec2ea630d52ec34d39
+7693883d8f0d585e8bf567099d547a3ad1fba357249de1cb3d46a15a24d5eff2  oiam-admin
+39ea45fce1c17ecd14c1f514818bab2f86070c908aac88746a251befb2e39326  oiamd
+e86a38854a97bc2e32376b97dc240ff4074ddf7c4fab273e5a67740586798fad  yaji-admin
+f0d2c0f1ef0046333efa20a2a0354b40925105f7eb1716b77347f4ef5f57c252  yajid
+PASS begin isolated central manual
+PASS central yaji-reviewed-write-v3, 046/0044, oiam 011, zero members/Web/OAuth/works
+PASS local login (LDAP/UniGate upstream synthetic)
+PASS before real confirm: zero members, works, versions, write tickets, approvals and receipts
+PASS Chrome WSS + AgentServer + confirmation double-click, one member/work/private ready, two receipts, MinIO and user-env identical (22 bytes)
+PASS different device denied, cancellation final, changed file and 128 KiB+1 rejected, zero additional steps
+PASS publish start/advance private, revision=2, anonymous 404, repeated confirmation 409
+PASS one issue, committed comment reply discarded, unknown -> completed via original key, one comment
+PASS manual share waiting, anonymous 404, task cancellation retained approval, replacement requested
+PASS independent administrator Web approval consumed, duplicate 409, anonymous 404 -> 200
+PASS separate finish confirmation, public fixed version 200, topic and reply
+PASS draft disabled, read retained, restore accepted fresh preview only
+PASS total revoke blocked read and write, restore accepted fresh preview only
+PASS 128 KiB document created after regrant
+PASS withdraw during confirmation via HTTP, no business step executed
+PASS draft.version interrupted before issue, one empty private draft kept, original receipt verified, repeat refused
+PASS 17 committed steps, distinct operation IDs, one author
+PASS isolated peer pauses: write unavailable, local profile/chats/file-share list 200, fresh preview after resume
+PASS logout while Yaji paused: durable backlog then 1 sent/received; no pending active-route jobs; tickets revoked before reads in 1.4s
+PASS begin isolated central auto
+PASS central yaji-reviewed-write-v3, 046/0044, oiam 011, zero members/Web/OAuth/works
+PASS ldap login (LDAP/UniGate upstream synthetic)
+PASS before real confirm: zero members, works, versions, write tickets, approvals and receipts
+PASS Chrome WSS + AgentServer + confirmation double-click, one member/work/private ready, two receipts, MinIO and user-env identical (22 bytes)
+PASS different device denied, cancellation final, changed file and 128 KiB+1 rejected, zero additional steps
+PASS publish start/advance private, revision=2, anonymous 404, repeated confirmation 409
+PASS one issue, committed comment reply discarded, unknown -> completed via original key, one comment
+PASS separate finish confirmation, public fixed version 200, topic and reply
+PASS draft disabled, read retained, restore accepted fresh preview only
+PASS total revoke blocked read and write, restore accepted fresh preview only
+PASS 128 KiB document created after regrant
+PASS withdraw during confirmation via HTTP, no business step executed
+PASS draft.version interrupted before issue, one empty private draft kept, original receipt verified, repeat refused
+PASS 14 committed steps, distinct operation IDs, one author
+PASS isolated peer pauses: write unavailable, local profile/chats/file-share list 200, fresh preview after resume
+PASS logout while Yaji paused: durable backlog then 1 sent/received; no pending active-route jobs; tickets revoked before reads in 1.4s
+PASS begin isolated direct manual
+PASS direct yaji-direct-reviewed-write-v1, 046/0044, no issuer DB or oiam process, zero members/Web/OAuth/works
+PASS local login (LDAP/UniGate upstream synthetic)
+PASS before real confirm: zero members, works, versions, write tickets, approvals and receipts
+PASS Chrome WSS + AgentServer + confirmation double-click, one member/work/private ready, two receipts, MinIO and user-env identical (22 bytes)
+PASS different device denied, cancellation final, changed file and 128 KiB+1 rejected, zero additional steps
+PASS publish start/advance private, revision=2, anonymous 404, repeated confirmation 409
+PASS one issue, committed comment reply discarded, unknown -> completed via original key, one comment
+PASS manual share waiting, anonymous 404, task cancellation retained approval, replacement requested
+PASS independent administrator Web approval consumed, duplicate 409, anonymous 404 -> 200
+PASS separate finish confirmation, public fixed version 200, topic and reply
+PASS draft disabled, read retained, restore accepted fresh preview only
+PASS total revoke blocked read and write, restore accepted fresh preview only
+PASS 128 KiB document created after regrant
+PASS withdraw during confirmation via HTTP, no business step executed
+PASS draft.version interrupted before issue, one empty private draft kept, original receipt verified, repeat refused
+PASS 17 committed steps, distinct operation IDs, one author
+PASS isolated peer pauses: write unavailable, local profile/chats/file-share list 200, fresh preview after resume
+PASS logout while Yaji paused: durable backlog then 6 sent/received; no pending active-route jobs; tickets revoked before reads in 0.8s
+PASS begin isolated direct auto
+PASS direct yaji-direct-reviewed-write-v1, 046/0044, no issuer DB or oiam process, zero members/Web/OAuth/works
+PASS unigate login (LDAP/UniGate upstream synthetic)
+PASS before real confirm: zero members, works, versions, write tickets, approvals and receipts
+PASS Chrome WSS + AgentServer + confirmation double-click, one member/work/private ready, two receipts, MinIO and user-env identical (22 bytes)
+PASS different device denied, cancellation final, changed file and 128 KiB+1 rejected, zero additional steps
+PASS publish start/advance private, revision=2, anonymous 404, repeated confirmation 409
+PASS one issue, committed comment reply discarded, unknown -> completed via original key, one comment
+PASS separate finish confirmation, public fixed version 200, topic and reply
+PASS draft disabled, read retained, restore accepted fresh preview only
+PASS total revoke blocked read and write, restore accepted fresh preview only
+PASS 128 KiB document created after regrant
+PASS withdraw during confirmation via HTTP, no business step executed
+PASS draft.version interrupted before issue, one empty private draft kept, original receipt verified, repeat refused
+PASS 14 committed steps, distinct operation IDs, one author
+PASS isolated peer pauses: write unavailable, local profile/chats/file-share list 200, fresh preview after resume
+PASS logout while Yaji paused: durable backlog then 6 sent/received; no pending active-route jobs; tickets revoked before reads in 0.8s
+PASS M4 all product runs 4/4

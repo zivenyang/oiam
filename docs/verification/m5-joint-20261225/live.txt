@@ -1,0 +1,43 @@
+BEGIN direct
+CHECK no_platform_process no_platform_config no_platform_db
+PASS 047 / 0045, no platform registration, child or database
+CHECK a_yaji a_knowledge independent_members
+PASS actual Chat WS, AgentServer, HTTP, 3 MCP resources, empty first use and private work projection, distinct memberships
+PASS direct B explicitly bound; knowledge resource refuses undeclared B capability
+CHECK b_yaji b_knowledge_denied shared_member client_revoke restore_denied
+PASS same member and private work, client B revocation delivered, original ticket denied after regrant, A unaffected
+MIGRATIONS 047 0045 absent
+PASS kb issuer key rotation and overlapping JWKS; east signing keys unchanged
+CHECK instance_rotation
+PASS kb disabled and restored; independent east and Yaji turn succeeded
+CHECK instance_disable
+PASS offline kb retries while east delivered; both inboxes match every seq/event/jti; search removed while list retained
+CHECK capability_revoke offline_delivery reconciliation
+PASS one device logout, per-login revocation to all three resources, second device still authorized
+CHECK knowledge_acl
+PASS second user, same query, both knowledge ACLs isolated, no Yaji access
+PASS suspended across two remaining logins, second subject unaffected, fresh login required; matched art/kb/east events 12/15/17
+CHECK global_disable
+CHECK no_platform_traffic
+BEGIN central
+PASS 047 / 0045, central
+CHECK a_yaji a_knowledge independent_members
+PASS actual Chat WS, AgentServer, HTTP, 3 MCP resources, empty first use and private work projection, distinct memberships
+PASS Chrome OrganizationConnectors and assistant terminal, real same-origin confirmation and Yaji ticket
+CHECK source_handoff
+PASS source handoff through authenticated same-origin API; one-time use; unregistered B to knowledge refused
+CHECK b_yaji b_knowledge_denied shared_member client_revoke restore_denied
+PASS same member and private work, client B revocation delivered, original ticket denied after regrant, A unaffected
+MIGRATIONS 047 0045 012
+PASS kb issuer key rotation and overlapping JWKS; east signing keys unchanged
+CHECK instance_rotation
+PASS kb disabled and restored; independent east and Yaji turn succeeded
+CHECK instance_disable
+PASS offline kb retries while east delivered; both inboxes match every seq/event/jti; search removed while list retained
+CHECK capability_revoke offline_delivery reconciliation
+PASS one device logout, per-login revocation to all three resources, second device still authorized
+CHECK knowledge_acl
+PASS second user, same query, both knowledge ACLs isolated, no Yaji access
+PASS suspended across two remaining logins, second subject unaffected, fresh login required; matched art/kb/east events 14/15/17
+CHECK global_disable
+PASS M5 live all 2

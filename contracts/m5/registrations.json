@@ -1,0 +1,272 @@
+{
+  "central": {
+    "issuer": "https://127.0.0.1:18400",
+    "authority": "https://127.0.0.1:18401",
+    "clients": [
+      "ai-cloud",
+      "example-assistant"
+    ],
+    "instances": [
+      {
+        "service_id": "yaji",
+        "app_id": "yaji",
+        "instance_id": "art",
+        "origin": "https://127.0.0.1:18402",
+        "internal": "https://127.0.0.1:18403"
+      },
+      {
+        "service_id": "knowledge",
+        "app_id": "knowledge",
+        "instance_id": "kb",
+        "origin": "https://127.0.0.1:18404",
+        "internal": "https://127.0.0.1:18405"
+      },
+      {
+        "service_id": "knowledge",
+        "app_id": "knowledge",
+        "instance_id": "kb-east",
+        "origin": "https://127.0.0.1:18406",
+        "internal": "https://127.0.0.1:18407"
+      }
+    ],
+    "allow": [
+      {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read"
+      },
+      {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "kb",
+        "resource": "https://127.0.0.1:18404/mcp",
+        "profile": "knowledge-read-1",
+        "scope": "knowledge:list"
+      },
+      {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "example-assistant",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read"
+      }
+    ],
+    "deny": [
+      {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "example-assistant",
+        "instance_id": "kb",
+        "resource": "https://127.0.0.1:18404/mcp",
+        "profile": "knowledge-read-1",
+        "scope": "knowledge:list"
+      },
+      {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "kb-east",
+        "resource": "https://127.0.0.1:18406/mcp",
+        "profile": "knowledge-read-1",
+        "scope": "knowledge:list"
+      }
+    ]
+  },
+  "assistant": {
+    "target": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "client_id": "example-assistant",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "profile": "yaji-read-1",
+      "scope": "yaji:read"
+    },
+    "public_ca": "public-ca.pem",
+    "ca": "internal-ca.pem",
+    "cert": "gateway.pem",
+    "key": "gateway.key",
+    "authority": "https://127.0.0.1:18401",
+    "client_key": "client.key",
+    "client_kid": "client-1",
+    "password_file": "password"
+  },
+  "knowledge": {
+    "resource": "https://127.0.0.1:18404/mcp",
+    "instance_id": "kb",
+    "internal": "https://127.0.0.1:18405",
+    "public_cert": "public.pem",
+    "public_key": "public.key",
+    "ca": "internal-ca.pem",
+    "cert": "resource.pem",
+    "key": "resource.key",
+    "database": "knowledge.db",
+    "registrations": [
+      {
+        "target": {
+          "version": "m5-read-1",
+          "mode": "central",
+          "iss": "https://127.0.0.1:18400",
+          "client_id": "ai-cloud",
+          "instance_id": "kb",
+          "resource": "https://127.0.0.1:18404/mcp",
+          "profile": "knowledge-read-1",
+          "scope": "knowledge:list"
+        },
+        "client_jwks": "gateway.json",
+        "authority": "https://127.0.0.1:18401",
+        "members": {
+          "00000000-0000-4000-8000-000000000001": "kb-01",
+          "00000000-0000-4000-8000-000000000002": "kb-02"
+        }
+      },
+      {
+        "target": {
+          "version": "m5-read-1",
+          "mode": "central",
+          "iss": "https://127.0.0.1:18400",
+          "client_id": "ai-cloud",
+          "instance_id": "kb",
+          "resource": "https://127.0.0.1:18404/mcp",
+          "profile": "knowledge-read-1",
+          "scope": "knowledge:search"
+        },
+        "client_jwks": "gateway.json",
+        "authority": "https://127.0.0.1:18401",
+        "members": {
+          "00000000-0000-4000-8000-000000000001": "kb-01",
+          "00000000-0000-4000-8000-000000000002": "kb-02"
+        }
+      }
+    ],
+    "documents": [
+      {
+        "id": "d1",
+        "title": "协议",
+        "body": "MCP",
+        "members": [
+          "kb-01"
+        ]
+      },
+      {
+        "id": "d2",
+        "title": "计划",
+        "body": "MCP",
+        "members": [
+          "kb-02"
+        ]
+      }
+    ]
+  },
+  "direct_assistant": {
+    "target": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "client_id": "example-assistant",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "profile": "yaji-read-1",
+      "scope": "yaji:read"
+    },
+    "public_ca": "public-ca.pem",
+    "ca": "internal-ca.pem",
+    "cert": "authority.pem",
+    "key": "authority.key",
+    "authority": "https://127.0.0.1:18409",
+    "client_key": "client.key",
+    "client_kid": "client-1",
+    "password_file": "password",
+    "sub": "local-user",
+    "user_key": "user.key",
+    "user_kid": "user-1",
+    "database": "assistant.db",
+    "internal": "https://127.0.0.1:18403"
+  },
+  "direct_registration": {
+    "target": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "client_id": "ai-cloud",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "profile": "knowledge-read-1",
+      "scope": "knowledge:list"
+    },
+    "client_jwks": "gateway.json",
+    "authority": "https://127.0.0.1:18409",
+    "members": {
+      "local-user": "kb-01"
+    }
+  },
+  "cloud_gateway": {
+    "target": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "client_id": "ai-cloud",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "profile": "knowledge-read-1",
+      "scope": "knowledge:list"
+    },
+    "public_ca": "public-ca.pem",
+    "ca": "internal-ca.pem",
+    "cert": "gateway.pem",
+    "key": "gateway.key",
+    "authority": "https://127.0.0.1:18401",
+    "client_key": "client.key",
+    "client_kid": "client-1",
+    "password_file": "password"
+  },
+  "yaji_registrations": [
+    {
+      "target": {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read"
+      },
+      "client_jwks": "gateway.json",
+      "authority": "https://127.0.0.1:18401",
+      "members": {
+        "00000000-0000-4000-8000-000000000001": "art-31"
+      }
+    },
+    {
+      "target": {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "example-assistant",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read"
+      },
+      "client_jwks": "assistant.json",
+      "authority": "https://127.0.0.1:18401",
+      "members": {
+        "00000000-0000-4000-8000-000000000001": "art-31"
+      }
+    }
+  ]
+}

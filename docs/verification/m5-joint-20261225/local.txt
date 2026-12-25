@@ -1,0 +1,29 @@
+docs/m5.md: OK
+contracts/m5/check.py: OK
+contracts/m5/peers.md: OK
+contracts/m5/protocol.md: OK
+contracts/m5/registrations.json: OK
+contracts/m5/vectors.json: OK
+contracts/m5/vectors_test.go: OK
+PASS M5 central + direct: 24 rejections and two state traces
+ok  	command-line-arguments	1.389s
+OK
+PASS direct interactive example-assistant -> synthetic art, without issuer service
+PASS direct interactive ai-cloud -> synthetic art, without issuer service
+PASS direct real knowledge list + search, replay, immediate revoke and event receipt
+PASS independent direct example directories, explicitly enabled B -> demo knowledge
+--- PASS: TestM5UpgradeFrom011 (0.53s)
+PASS
+ok  	github.com/zivenyang/oiam/internal/db	2.110s
+--- PASS: TestM5LoginIsolation (1.39s)
+PASS
+ok  	github.com/zivenyang/oiam/internal/platform	3.577s
+PASS central A -> art + knowledge, B -> art, B -> knowledge denied, identity and document isolation
+PASS context idempotency, certificate and target binding, four simultaneous redemptions, proof consumption
+PASS one capability, one edge, one client, one resource disabled then restored without reviving credentials
+PASS distinct instances, targeted JWKS rotation, overlapping verification and certificate isolation
+PASS source logout across targets, another device retained, outage isolated, retry and duplicate reconciliation
+PASS app admission, global subject disable, another subject retained, 012 feature-off rollback and restart
+--- PASS: TestM5ReferencePeers (22.91s)
+PASS
+ok  	github.com/zivenyang/oiam/cmd/oiamd	25.575s

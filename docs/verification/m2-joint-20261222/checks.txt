@@ -1,0 +1,396 @@
+2026-12-22 · M2 本地联调 · 仅保留断言、公开路由状态和合成库聚合值
+分组来自不同检查，多次运行有重叠。
+
+ai-cloud 6f4c2879d716ebdf65c914092e2b578a25ec05d8
+oiam 5fe8d6e10ea3c24e479224c7d6a77c53d51afa6b
+yaji 423ce1c7ed5a1db61ff6d2fb6e5f4930b133d66b
+
+[浏览器冒烟 · 轮换内部证书后]
+PASS 固定版本已打开，雅集当前用户为普通成员
+PASS 市场点击经 oiam 免登，无重复登录和外层授权
+PASS 原始分享链接未改变
+PASS 作者可以读取私有作品
+PASS 固定版本已打开，雅集当前用户为普通成员
+PASS 两个设备对应同一成员
+PASS 固定版本已打开，雅集当前用户为普通成员
+PASS 固定版本已打开，雅集当前用户为普通成员
+PASS 模拟 LDAP 和 UniGate 同人，独立于本地作者
+PASS 目录用户不可见作者私稿
+PASS 并蒂莲已确认退出
+PASS 当前设备的雅集会话失效
+PASS 另一设备仍可读取本人私稿
+
+[市场首页]
+PASS market tab enabled
+PASS original link matches /
+PASS authenticated ordinary member at exact target
+PASS clicked link SSO without password
+PASS source link unchanged
+PASS signed-in owner sees private work
+
+[实际市场卡片与版本]
+HTTP 200 ai-cloud-auth.localhost/login
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/oiam/config
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/oauth/unigate/session-hint
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/login
+asset ai-cloud-auth.localhost/api/v1/agents/default/capabilities/assets/yaji/works 200
+asset ai-cloud-auth.localhost/api/v1/agents/default/capabilities/assets/yaji/versions 200
+asset ai-cloud-auth.localhost/api/v1/agents/default/capabilities/assets/yaji/version-details 200
+PASS original link matches /works/wk_seedcodexweekly?version=ver_seedcodexweeklyv120
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/oiam/config
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/oiam/confirm
+HTTP 200 oiam.localhost/login/resume
+HTTP 303 oiam.localhost/login/resume
+HTTP 302 oiam.localhost/authorize/callback
+HTTP 303 yaji.localhost/api/auth/oidc/callback
+HTTP 200 yaji.localhost/works/wk_seedcodexweekly
+PASS authenticated ordinary member at exact target
+PASS clicked link SSO without password
+PASS source link unchanged
+PASS signed-in owner sees private work
+
+[三方目录映射]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS LDAP and UniGate map to one Yaji identity
+PASS not owner, private work hidden
+
+[并发首次登录与改密、删除]
+PASS ai-cloud login and profile admin
+PASS fresh joint account created
+PASS new test UUID resolved
+PASS ai-cloud login and profile joint
+PASS ai-cloud login and profile joint
+PASS no Yaji account before first SSO
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS parallel first SSO, two sessions in one member
+PASS normal user password change 200
+PASS two-hop active matched version 2
+PASS password change revokes both sites for all devices
+PASS old ai-cloud login no longer usable
+PASS authenticated ordinary member at exact target
+PASS new password maps to original member
+PASS deleted only newly generated joint-test account 200
+PASS two-hop deleted matched version 3
+PASS deleted subject blocked with historical authorship retained
+PASS outbox, jobs and reconciliation drained
+
+[同显示名、同源会话复用]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS different local and directory subjects
+PASS same display name stored on two live members
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS authenticated ordinary member at exact target
+PASS display-name collision never merges members
+PASS identical display names still have different private access
+PASS two Yaji sessions map to one platform session
+PASS ai-cloud logout switch
+PASS one platform revocation invalidates both Yaji sessions
+PASS switch revocation isolated from namesake
+PASS outbox, jobs and reconciliation drained
+
+[换号]
+PASS authenticated ordinary member at exact target
+PASS existing member unchanged before choice
+PASS authenticated ordinary member at exact target
+PASS correct account after 取消
+PASS existing member unchanged before choice
+PASS authenticated ordinary member at exact target
+PASS correct account after 切换账号
+PASS previous private work hidden
+
+[雅集本地退出与多设备]
+PASS authenticated ordinary member at exact target
+PASS Yaji-only logout
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS Yaji logout retains active cloud login
+PASS authenticated ordinary member at exact target
+PASS two devices same member
+PASS ai-cloud logout logout
+PASS two hop logout delivered
+PASS old login no private access
+PASS independent device remains active
+
+[未准入]
+PASS ai-cloud login and profile admin
+HTTP 403 ai-cloud-auth.localhost/api/v1/auth/oiam/confirm
+PASS no application grant, confirmation refused
+PASS no session or new Yaji member
+PASS cloud admin still available
+
+[停用与恢复]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS two separate Bob logins
+PASS ai-cloud login and profile admin
+PASS multiple active logins
+PASS admin suspended status=200
+PASS two-hop suspended matched version 2
+PASS all previous Web sessions revoked
+PASS stopped session unusable
+PASS suspended user cannot sign in
+PASS admin active status=200
+PASS two-hop active matched version 3
+PASS untouched older browser invalid after reactivation
+PASS authenticated ordinary member at exact target
+PASS fresh login recovers same Yaji account
+
+[撤去与重授应用准入]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS removed application grant immediately denies access
+PASS only policy version advanced
+PASS regrant cannot revive other browser
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS regrant requires new platform session, same member
+
+[首次管理员]
+PASS authenticated ordinary member at exact target
+PASS ai-cloud login and profile admin
+PASS first member is not a Yaji administrator
+PASS one explicit issuer + subject bootstrap audited
+PASS selected member has Yaji admin access
+PASS admin suspended status=200
+PASS two-hop suspended matched version 6
+PASS platform suspension applies to sole admin
+PASS admin active status=200
+PASS two-hop active matched version 7
+PASS old admin session remains revoked
+PASS selected member has Yaji admin access
+PASS first member unaffected
+PASS outbox, jobs and reconciliation drained
+
+[独立 OAuth · 退出一台设备]
+PASS MCP protected resource metadata
+PASS Yaji authorization server metadata
+PASS registered isolated public client via DCR
+PASS deny initial Yaji Web is anonymous
+PASS deny recovered client, callback, state, PKCE, resource, scope
+PASS deny authorize 302 through OIAM and Yaji OIDC callback 303 to consent 200
+PASS deny prompts explicitly before callback
+PASS deny ordinary Web account
+PASS deny one callback to own loopback with original state
+PASS denied, access_denied without code
+PASS approve initial Yaji Web is anonymous
+PASS approve recovered client, callback, state, PKCE, resource, scope
+PASS approve authorize 302 through OIAM and Yaji OIDC callback 303 to consent 200
+PASS approve prompts explicitly before callback
+PASS approve ordinary Web account
+PASS approve one callback to own loopback with original state
+PASS approved with one code
+PASS PKCE exchange 200, yaji:read only
+PASS MCP initialize 200
+PASS initialized notification 202
+PASS tools/list 200, permits lookup without publish or admin
+PASS MCP identity agrees with Web, resource and scopes verified
+PASS owner reads own private fixture fixed version
+PASS Yaji Web /api/me before cloud logout 200
+PASS ai-cloud logout logout
+PASS Yaji Web /api/me after single-device cloud logout 401
+PASS independent MCP authorization remains valid
+PASS third-party refresh rotates 200
+PASS refreshed MCP identity matches
+PASS client revocation 200
+PASS separate fresh sessions resolve same user
+
+[独立 OAuth · 停用与恢复主体]
+PASS MCP protected resource metadata
+PASS Yaji authorization server metadata
+PASS registered isolated public client via DCR
+PASS deny initial Yaji Web is anonymous
+PASS deny recovered client, callback, state, PKCE, resource, scope
+PASS deny authorize 302 through OIAM and Yaji OIDC callback 303 to consent 200
+PASS deny prompts explicitly before callback
+PASS deny ordinary Web account
+PASS deny one callback to own loopback with original state
+PASS denied, access_denied without code
+PASS approve initial Yaji Web is anonymous
+PASS approve recovered client, callback, state, PKCE, resource, scope
+PASS approve authorize 302 through OIAM and Yaji OIDC callback 303 to consent 200
+PASS approve prompts explicitly before callback
+PASS approve ordinary Web account
+PASS approve one callback to own loopback with original state
+PASS approved with one code
+PASS PKCE exchange 200, yaji:read only
+PASS MCP initialize 200
+PASS initialized notification 202
+PASS tools/list 200, permits lookup without publish or admin
+PASS MCP identity agrees with Web, resource and scopes verified
+PASS ai-cloud login and profile admin
+PASS admin suspended status=200
+PASS two-hop suspended matched version 4
+PASS suspension blocks existing independent MCP 401
+PASS admin active status=200
+PASS two-hop active matched version 5
+PASS restoring account does not revive independent grant
+PASS stale refresh denied after recovery
+PASS Web session also remains revoked
+PASS client revocation 200
+PASS separate fresh sessions resolve same user
+
+[并蒂莲内部服务中断]
+PASS authenticated ordinary member at exact target
+PASS outbox, jobs and reconciliation drained
+PASS valid Yaji /api/me temporarily unavailable 503
+PASS anonymous gallery available and private content hidden
+PASS ai-cloud local profile unaffected by internal stop
+PASS valid Yaji session recovers
+
+[第一跳中断与同时停站]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS outbox, jobs and reconciliation drained
+PASS valid Yaji /api/me temporarily unavailable 503
+PASS anonymous gallery available and private content hidden
+PASS logout accepted in oiam outage
+PASS durable first-hop retry
+PASS ai-cloud login and profile alice
+PASS create and read ai-cloud chat session HTTP 200
+PASS list file shares
+PASS ai-cloud login and profile ldap
+PASS ai-cloud login and profile uni
+PASS LDAP + UniGate bindings preserved offline
+PASS scoped feedback file round trip ok
+PASS outbox, jobs and reconciliation drained
+PASS first hop redelivery reached Yaji
+PASS revoked stays denied while unrelated device survives both restarts
+
+[第二跳中断]
+PASS authenticated ordinary member at exact target
+PASS outbox, jobs and reconciliation drained
+PASS logout with Yaji offline
+PASS first hop accepted, second persisted and retried
+PASS no event received during stop
+PASS outbox, jobs and reconciliation drained
+PASS one durable Yaji revocation before any Web recheck
+PASS revoked session invalid after retry
+
+[兼容版在线回退与再次升级]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS outbox, jobs and reconciliation drained
+switch api C
+PASS 044 unchanged
+PASS pre-existing I login survives rollback
+PASS bridge closed during rollback
+PASS no authority, protected Yaji request stopped
+PASS queued cloud logout with bridge disabled
+PASS ai-cloud login and profile alice
+PASS create and read ai-cloud chat session HTTP 200
+PASS ai-cloud login and profile alice
+PASS create and read ai-cloud chat session HTTP 200
+PASS list file shares
+PASS ai-cloud login and profile ldap
+PASS ai-cloud login and profile uni
+PASS LDAP + UniGate bindings preserved offline
+PASS scoped feedback file round trip ok
+switch api I
+PASS outbox, jobs and reconciliation drained
+PASS 044 same after restoration, queued logout delivered
+PASS revoked on both sides after rollback and reapply
+PASS non-revoked session retained
+PASS retained ai-cloud chat session HTTP 200
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS tracked cloud login issued during fallback eligible after restore
+
+[开关回退与恢复]
+PASS authenticated ordinary member at exact target
+PASS authenticated ordinary member at exact target
+PASS outbox, jobs and reconciliation drained
+switch api off
+PASS 044 unchanged
+PASS pre-existing I login survives rollback
+PASS bridge closed during rollback
+PASS no authority, protected Yaji request stopped
+PASS queued cloud logout with bridge disabled
+PASS ai-cloud login and profile alice
+PASS create and read ai-cloud chat session HTTP 200
+switch api on
+PASS outbox, jobs and reconciliation drained
+PASS 044 same after restoration, queued logout delivered
+PASS revoked on both sides after rollback and reapply
+PASS non-revoked session retained
+PASS retained ai-cloud chat session HTTP 200
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS tracked cloud login issued during fallback eligible after restore
+
+[无会话标识的登录升级]
+switch api legacy
+PASS ai-cloud login and profile alice
+PASS tracking off, genuine login without sid issued by C
+switch api I
+PASS sid-less login still valid at ai-cloud
+HTTP 401 ai-cloud-auth.localhost/api/v1/auth/oiam/confirm
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/oiam/confirm
+PASS authenticated ordinary member at exact target
+PASS one normal sign-in restores same Yaji member at fixed target
+PASS one 401 upgrade and one confirmation
+HTTP 200 ai-cloud-auth.localhost/api/v1/auth/oiam/confirm
+PASS authenticated ordinary member at exact target
+PASS silent, no login form
+PASS following login silent
+
+[内部证书分阶段轮换]
+PASS authenticated ordinary member at exact target
+PASS outbox, jobs and reconciliation drained
+PASS existing session and mTLS status both
+PASS authenticated ordinary member at exact target
+PASS fresh platform sign-in both
+PASS ai-cloud logout logout
+PASS revocation delivered both
+PASS outbox, jobs and reconciliation drained
+PASS existing session and mTLS status issuer
+PASS authenticated ordinary member at exact target
+PASS fresh platform sign-in issuer
+PASS ai-cloud logout logout
+PASS revocation delivered issuer
+PASS outbox, jobs and reconciliation drained
+PASS existing session and mTLS status cloud
+PASS authenticated ordinary member at exact target
+PASS fresh platform sign-in cloud
+PASS ai-cloud logout logout
+PASS revocation delivered cloud
+PASS outbox, jobs and reconciliation drained
+PASS existing session and mTLS status yaji
+PASS authenticated ordinary member at exact target
+PASS fresh platform sign-in yaji
+PASS ai-cloud logout logout
+PASS revocation delivered yaji
+PASS outbox, jobs and reconciliation drained
+PASS existing session and mTLS status new
+PASS authenticated ordinary member at exact target
+PASS fresh platform sign-in new
+PASS ai-cloud logout logout
+PASS revocation delivered new
+PASS outbox, jobs and reconciliation drained
+
+[历史迁移回退]
+PASS old v0.2.37-post6 033
+PASS base v0.2.38 043
+PASS C ce95732d34d4ca3b5a83a042e5f031cb55587676 044
+PASS I f7e02c919b8d689b3c2b8f190f7522eaf434d23f 044
+PASS rollback ce95732d34d4ca3b5a83a042e5f031cb55587676 044
+PASS reapply f7e02c919b8d689b3c2b8f190f7522eaf434d23f 044
+
+[导航函数样本]
+PASS /
+PASS /works/wk_item
+PASS /works/wk_item?version=ver_42
+PASS /works/wk_item?version=ver_42&example=2
+PASS /works/wk_item?version=ver_42&part=3
+
+[合成测试库最终状态]
+ai-cloud created=23 delivered=23 pending=0 blocked=0
+oiam received=23 jobs=0 quarantined=0 subjects_blocked=0
+yaji received=25 revoked_platform_sessions=17 reconcile=0 duplicate_member_groups=0
+ai-cloud login.revoked=15 subject.changed=8
+oiam session.revoked=17 matched_by_login_reference=15 other_session_revocations=2

@@ -1,0 +1,480 @@
+{
+  "central": {
+    "capabilities": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "client_id": "ai-cloud",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "profile": "knowledge-read-1",
+      "scope": "knowledge:list"
+    },
+    "jwks": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp"
+    },
+    "header": {
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "user-1"
+    },
+    "user": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "client_id": "ai-cloud",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "profile": "knowledge-read-1",
+      "scope": "knowledge:list",
+      "sub": "00000000-0000-4000-8000-000000000001",
+      "jti": "sample-user-jti-00000000001",
+      "iat": 1800000000,
+      "exp": 1800000060,
+      "aud": "https://127.0.0.1:18404/oauth/token"
+    },
+    "client": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "ai-cloud",
+      "sub": "ai-cloud",
+      "jti": "sample-client-jti-00000001",
+      "user_jti": "sample-user-jti-00000000001",
+      "aud": "https://127.0.0.1:18404/oauth/token",
+      "iat": 1800000000,
+      "exp": 1800000060
+    },
+    "exchange": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "USER_JWT",
+      "client_id": "ai-cloud",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "scope": "knowledge:list",
+      "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      "client_assertion": "CLIENT_JWT"
+    },
+    "token": {
+      "access_token": "opaque-example-00000000001",
+      "token_type": "Bearer",
+      "expires_in": 55,
+      "resource": "https://127.0.0.1:18404/mcp",
+      "scope": "knowledge:list",
+      "member_id": "kb-01"
+    },
+    "status": {
+      "stage": "exchange",
+      "claims": {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "kb",
+        "resource": "https://127.0.0.1:18404/mcp",
+        "profile": "knowledge-read-1",
+        "scope": "knowledge:list",
+        "sub": "00000000-0000-4000-8000-000000000001",
+        "jti": "sample-user-jti-00000000001",
+        "iat": 1800000000,
+        "exp": 1800000060,
+        "aud": "https://127.0.0.1:18404/oauth/token"
+      }
+    },
+    "active": {
+      "stage": "exchange",
+      "claims": {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "kb",
+        "resource": "https://127.0.0.1:18404/mcp",
+        "profile": "knowledge-read-1",
+        "scope": "knowledge:list",
+        "sub": "00000000-0000-4000-8000-000000000001",
+        "jti": "sample-user-jti-00000000001",
+        "iat": 1800000000,
+        "exp": 1800000060,
+        "aud": "https://127.0.0.1:18404/oauth/token"
+      },
+      "active": true,
+      "checked_at": 1800000001,
+      "expires_at": 1800000060
+    },
+    "use": {
+      "stage": "use",
+      "claims": {
+        "version": "m5-read-1",
+        "mode": "central",
+        "iss": "https://127.0.0.1:18400",
+        "client_id": "ai-cloud",
+        "instance_id": "kb",
+        "resource": "https://127.0.0.1:18404/mcp",
+        "profile": "knowledge-read-1",
+        "scope": "knowledge:list",
+        "sub": "00000000-0000-4000-8000-000000000001",
+        "jti": "sample-user-jti-00000000001",
+        "iat": 1800000000,
+        "exp": 1800000060,
+        "aud": "https://127.0.0.1:18404/oauth/token"
+      }
+    },
+    "inactive": {
+      "active": false,
+      "checked_at": 1800000002
+    },
+    "event": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "seq": 1,
+      "event_id": "example-event-00000000001",
+      "type": "grant.revoked",
+      "jti": "sample-user-jti-00000000001"
+    },
+    "receipt": {
+      "seq": 1,
+      "event_id": "example-event-00000000001",
+      "result": "applied"
+    },
+    "reconcile": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "after_seq": 0
+    },
+    "head": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "after_seq": 0,
+      "head_seq": 1
+    },
+    "headers": {
+      "X-Request-ID": "sample-request",
+      "Idempotency-Key": "example-key-000000000001",
+      "Content-Type": "application/json"
+    },
+    "contexts": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "client_id": "ai-cloud",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "profile": "knowledge-read-1",
+      "scope": "knowledge:list",
+      "interaction_id": "example-interaction-00001",
+      "login_sid": "source-login"
+    },
+    "context": {
+      "context_code": "example-context-00000000001",
+      "expires_at": 1800000060
+    },
+    "delegations": {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://127.0.0.1:18400",
+      "client_id": "ai-cloud",
+      "instance_id": "kb",
+      "resource": "https://127.0.0.1:18404/mcp",
+      "profile": "knowledge-read-1",
+      "scope": "knowledge:list",
+      "interaction_id": "example-interaction-00001",
+      "context_code": "example-context-00000000001"
+    },
+    "issued": {
+      "assertion": "USER_JWT",
+      "expires_at": 1800000060,
+      "jti": "sample-user-jti-00000000001"
+    }
+  },
+  "direct": {
+    "capabilities": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "client_id": "example-assistant",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "profile": "yaji-read-1",
+      "scope": "yaji:read"
+    },
+    "jwks": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp"
+    },
+    "header": {
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "user-1"
+    },
+    "user": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "client_id": "example-assistant",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "profile": "yaji-read-1",
+      "scope": "yaji:read",
+      "sub": "local-user",
+      "jti": "sample-user-jti-00000000001",
+      "iat": 1800000000,
+      "exp": 1800000060,
+      "aud": "https://127.0.0.1:18402/oauth/token"
+    },
+    "client": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "example-assistant",
+      "sub": "example-assistant",
+      "jti": "sample-client-jti-00000001",
+      "user_jti": "sample-user-jti-00000000001",
+      "aud": "https://127.0.0.1:18402/oauth/token",
+      "iat": 1800000000,
+      "exp": 1800000060
+    },
+    "exchange": {
+      "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "assertion": "USER_JWT",
+      "client_id": "example-assistant",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "scope": "yaji:read",
+      "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      "client_assertion": "CLIENT_JWT"
+    },
+    "token": {
+      "access_token": "opaque-example-00000000001",
+      "token_type": "Bearer",
+      "expires_in": 55,
+      "resource": "https://127.0.0.1:18402/mcp",
+      "scope": "yaji:read",
+      "member_id": "art-31"
+    },
+    "status": {
+      "stage": "exchange",
+      "claims": {
+        "version": "m5-read-1",
+        "mode": "direct",
+        "iss": "https://127.0.0.1:18408",
+        "client_id": "example-assistant",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read",
+        "sub": "local-user",
+        "jti": "sample-user-jti-00000000001",
+        "iat": 1800000000,
+        "exp": 1800000060,
+        "aud": "https://127.0.0.1:18402/oauth/token"
+      }
+    },
+    "active": {
+      "stage": "exchange",
+      "claims": {
+        "version": "m5-read-1",
+        "mode": "direct",
+        "iss": "https://127.0.0.1:18408",
+        "client_id": "example-assistant",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read",
+        "sub": "local-user",
+        "jti": "sample-user-jti-00000000001",
+        "iat": 1800000000,
+        "exp": 1800000060,
+        "aud": "https://127.0.0.1:18402/oauth/token"
+      },
+      "active": true,
+      "checked_at": 1800000001,
+      "expires_at": 1800000060
+    },
+    "use": {
+      "stage": "use",
+      "claims": {
+        "version": "m5-read-1",
+        "mode": "direct",
+        "iss": "https://127.0.0.1:18408",
+        "client_id": "example-assistant",
+        "instance_id": "art",
+        "resource": "https://127.0.0.1:18402/mcp",
+        "profile": "yaji-read-1",
+        "scope": "yaji:read",
+        "sub": "local-user",
+        "jti": "sample-user-jti-00000000001",
+        "iat": 1800000000,
+        "exp": 1800000060,
+        "aud": "https://127.0.0.1:18402/oauth/token"
+      }
+    },
+    "inactive": {
+      "active": false,
+      "checked_at": 1800000002
+    },
+    "event": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "seq": 1,
+      "event_id": "example-event-00000000001",
+      "type": "grant.revoked",
+      "jti": "sample-user-jti-00000000001"
+    },
+    "receipt": {
+      "seq": 1,
+      "event_id": "example-event-00000000001",
+      "result": "applied"
+    },
+    "reconcile": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "after_seq": 0
+    },
+    "head": {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://127.0.0.1:18408",
+      "instance_id": "art",
+      "resource": "https://127.0.0.1:18402/mcp",
+      "after_seq": 0,
+      "head_seq": 1
+    }
+  },
+  "negative": [
+    {
+      "part": "user",
+      "patch": {
+        "aud": "https://127.0.0.1:18404/mcp"
+      },
+      "error": "invalid_grant"
+    },
+    {
+      "part": "user",
+      "patch": {
+        "exp": 1800000061
+      },
+      "error": "invalid_grant"
+    },
+    {
+      "part": "user",
+      "patch": {
+        "mode": "other"
+      },
+      "error": "invalid_grant"
+    },
+    {
+      "part": "user",
+      "patch": {
+        "instance_id": "kb-east"
+      },
+      "error": "invalid_grant"
+    },
+    {
+      "part": "user",
+      "patch": {
+        "scope": "write"
+      },
+      "error": "invalid_grant"
+    },
+    {
+      "part": "user",
+      "patch": {
+        "extra": "x"
+      },
+      "error": "invalid_grant"
+    },
+    {
+      "part": "client",
+      "patch": {
+        "user_jti": "different"
+      },
+      "error": "invalid_client"
+    },
+    {
+      "part": "client",
+      "patch": {
+        "iss": "other"
+      },
+      "error": "invalid_client"
+    },
+    {
+      "part": "client",
+      "patch": {
+        "jti": "sample-user-jti-00000000001"
+      },
+      "error": "invalid_client"
+    },
+    {
+      "part": "client",
+      "patch": {
+        "aud": [
+          "x"
+        ]
+      },
+      "error": "invalid_client"
+    },
+    {
+      "part": "exchange",
+      "patch": {
+        "scope": "*"
+      },
+      "error": "invalid_scope"
+    },
+    {
+      "part": "exchange",
+      "patch": {
+        "resource": "https://other.test/mcp"
+      },
+      "error": "invalid_target"
+    }
+  ],
+  "state": [
+    [
+      "first",
+      "accepted"
+    ],
+    [
+      "repeat",
+      "already_used"
+    ],
+    [
+      "changed",
+      "idempotency_conflict"
+    ],
+    [
+      "gap",
+      "reconcile"
+    ],
+    [
+      "revoke",
+      "applied"
+    ],
+    [
+      "duplicate",
+      "duplicate"
+    ],
+    [
+      "restore",
+      "inactive"
+    ]
+  ]
+}

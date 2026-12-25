@@ -1,0 +1,15 @@
+ai-cloud HEAD e97289fbb7c3c01249ec2b61e3f021e6dfbdf544
+046 seed 853a3e54d02f54cb2e0e79b680793973acc65b1b
+047 compatibility 9f0f969bef8b963ee712d1c9eb052f1ebf42df2e
+5f960ea4fe41cc64ec9924ec486b6733acdad234d055940e8a5cd7f24b78cf5c  backend/tests/verify_connectors_upgrade.py
+6b76648961a2a691ffa44ddd79316de52a55d7ee8b7844ca9343bb948b10568e  backend/tests/verify_reviewed_upgrade.py
+39bd7cc9bd3a5e5fa8130e699631845330f5ede46abec8fe0f8d43304473cd8c  backend/alembic/versions/047_connectors.py
+67052d8e3ad235f1def6cac4d206d1f6014c9c1b069ffde83e05bea89a5a4e40  scripts/export-connectors-compat.sh
+postgres (PostgreSQL) 14.17 (Homebrew)
+MinIO sha256:d435a8054a23059612826afa14db6e318ee9a14e7f0650495ffdd84e74b993ce
+PASS 046 populated seed -> 047 compatibility (DB copy) -> 047 feature -> 047 compatibility -> 047 feature
+PASS UUID, password field, LDAP/UniGate/OIDC and personal OAuth binding reference, chat, workspace, storage prefix and MinIO object retained
+PASS existing logins retained, logged-out tokens still rejected, M4 route present, connector route on feature builds only
+PASS old read/write policies, undelivered event counts, stream heads, synthetic unknown operation and original receipt retained
+PASS withdrawn search scope generation 2 retained, logout on rollback revoked the synthetic connector grant and queued event 1, still revoked on re-upgrade
+Scope: ai-cloud backend, synthetic seed and local PostgreSQL/MinIO only. No delivery, other product upgrade, image downgrade or production cutover.

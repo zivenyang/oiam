@@ -1,4 +1,4 @@
-// Package keyring manages the OIDC signing key and overlapping verification keys.
+// Package keyring manages independent signing keys and overlapping verification keys.
 package keyring
 
 import (
@@ -12,27 +12,34 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const (
-	purpose    = "oidc"
-	keyCreated = "oidc.key.created"
-	keyRotated = "oidc.key.rotated"
-)
-
-var errKey = errors.New("OIDC signing key unavailable")
+var errKey = errors.New("signing key unavailable")
 
 type Ring struct {
-	pool *pgxpool.Pool
-	wrap [32]byte
+	pool    *pgxpool.Pool
+	wrap    [32]byte
+	purpose string
 }
 
 func New(pool *pgxpool.Pool, wrap [32]byte) *Ring {
-	return &Ring{pool: pool, wrap: wrap}
+	return &Ring{pool: pool, wrap: wrap, purpose: "oidc"}
 }
+
+func NewDelegation(pool *pgxpool.Pool, wrap [32]byte) *Ring {
+	return &Ring{pool: pool, wrap: wrap, purpose: "delegation"}
+}
+
+// NewInstance isolates the key, AEAD associated data and initialization
+// marker for each resource. Instance identifiers are always SQL parameters.
+func NewInstance(pool *pgxpool.Pool, wrap [32]byte, id string) *Ring {
+	return &Ring{pool: pool, wrap: wrap, purpose: "m5/" + id}
+}
+func (r *Ring) instance() bool { return strings.HasPrefix(r.purpose, "m5/") }
 
 // Ensure verifies the current key. Only a fresh installation can create the
 // first key. Other key purposes are independent.
@@ -58,11 +65,15 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 			}
 			// A partial restore can leave only retired keys, or just the
 			// audit trail once expired verification keys have been removed.
-			tag, err := tx.Exec(ctx, `UPDATE issuer_config SET oidc_initialized=true
-				WHERE singleton AND NOT oidc_initialized
-				AND NOT EXISTS (SELECT FROM signing_keys WHERE purpose=$1)
-				AND NOT EXISTS (SELECT FROM audit_events WHERE kind IN ($2,$3))`,
-				purpose, keyCreated, keyRotated)
+			query := `UPDATE m5_instances SET initialized=true WHERE 'm5/'||instance_id=$1 AND NOT initialized`
+			if !r.instance() {
+				marker := r.purpose + "_initialized"
+				query = `UPDATE issuer_config SET ` + marker + `=true WHERE singleton AND NOT ` + marker
+			}
+			tag, err := tx.Exec(ctx, query+`
+                AND NOT EXISTS (SELECT FROM signing_keys WHERE purpose=$1)
+                AND NOT EXISTS (SELECT FROM audit_events WHERE kind IN ($2,$3))`,
+				r.purpose, r.purpose+".key.created", r.purpose+".key.rotated")
 			if err != nil {
 				return err
 			}
@@ -84,24 +95,31 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 			return err
 		}
 		der := x509.MarshalPKCS1PrivateKey(key)
-		box := aead.Seal(nil, nil, der, associatedData(kid))
+		box := aead.Seal(nil, nil, der, r.associatedData(kid))
 		clear(der)
 
-		event := keyCreated
+		event := r.purpose + ".key.created"
 		if rotate {
 			// Allow for in-flight issuance and clock skew beyond the five-minute ID token lifetime.
 			_, err = tx.Exec(ctx, `UPDATE signing_keys
 				SET private_box = NULL, verify_until = clock_timestamp() + interval '10 minutes'
-				WHERE purpose = $1 AND verify_until IS NULL`, purpose)
+				WHERE purpose = $1 AND verify_until IS NULL`, r.purpose)
 			if err != nil {
 				return err
 			}
-			event = keyRotated
+			event = r.purpose + ".key.rotated"
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO signing_keys (kid, purpose, public_der, private_box)
-			VALUES ($1, $2, $3, $4)`, kid, purpose, public, box)
+			VALUES ($1, $2, $3, $4)`, kid, r.purpose, public, box)
 		if err != nil {
 			return err
+		}
+		// Serialize the actual overlapping set before committing the change.
+		// A rejected rotation rolls back retirement as well as the new key.
+		if rotate && (r.purpose == "delegation" || r.instance()) {
+			if _, err := r.delegationKeys(ctx, tx); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO audit_events (kind,key_id) VALUES ($1,$2)", event, kid)
 		return err
@@ -125,7 +143,7 @@ func (r *Ring) current(ctx context.Context, db querier) (string, *rsa.PrivateKey
 	var kid string
 	var public, box []byte
 	err := db.QueryRow(ctx, `SELECT kid, public_der, private_box FROM signing_keys
-		WHERE purpose = $1 AND verify_until IS NULL`, purpose).Scan(&kid, &public, &box)
+		WHERE purpose = $1 AND verify_until IS NULL`, r.purpose).Scan(&kid, &public, &box)
 	if err != nil {
 		return "", nil, err
 	}
@@ -133,7 +151,7 @@ func (r *Ring) current(ctx context.Context, db querier) (string, *rsa.PrivateKey
 	if err != nil {
 		return "", nil, err
 	}
-	der, err := aead.Open(nil, nil, box, associatedData(kid))
+	der, err := aead.Open(nil, nil, box, r.associatedData(kid))
 	if err != nil {
 		return "", nil, errKey
 	}
@@ -146,8 +164,16 @@ func (r *Ring) current(ctx context.Context, db querier) (string, *rsa.PrivateKey
 }
 
 func (r *Ring) Public(ctx context.Context) (map[string]*rsa.PublicKey, error) {
-	rows, err := r.pool.Query(ctx, `SELECT kid, public_der, verify_until IS NULL FROM signing_keys
-		WHERE purpose = $1 AND (verify_until IS NULL OR verify_until > statement_timestamp())`, purpose)
+	return r.public(ctx, r.pool)
+}
+
+type keyReader interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func (r *Ring) public(ctx context.Context, db keyReader) (map[string]*rsa.PublicKey, error) {
+	rows, err := db.Query(ctx, `SELECT kid, public_der, verify_until IS NULL FROM signing_keys
+		WHERE purpose = $1 AND (verify_until IS NULL OR verify_until > statement_timestamp())`, r.purpose)
 	if err != nil {
 		return nil, err
 	}
@@ -178,9 +204,12 @@ func (r *Ring) Public(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 }
 
 func (r *Ring) Cleanup(ctx context.Context) error {
+	if r.instance() {
+		return errKey
+	}
 	_, err := r.pool.Exec(ctx, `DELETE FROM signing_keys
 		WHERE purpose = $1 AND verify_until <= statement_timestamp()
-		AND EXISTS (SELECT FROM issuer_config WHERE oidc_initialized)`, purpose)
+		AND EXISTS (SELECT FROM issuer_config WHERE `+r.purpose+`_initialized)`, r.purpose)
 	return err
 }
 
@@ -200,6 +229,6 @@ func keyID(public []byte) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-func associatedData(kid string) []byte {
-	return []byte("oiam/" + purpose + "/RS256/" + kid)
+func (r *Ring) associatedData(kid string) []byte {
+	return []byte("oiam/" + r.purpose + "/RS256/" + kid)
 }

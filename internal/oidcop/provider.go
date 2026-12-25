@@ -3,10 +3,8 @@ package oidcop
 import (
 	"context"
 	"crypto/hkdf"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -34,6 +32,7 @@ type server struct {
 	issuer    string
 	storage   storage
 	source    login.Source
+	cloud     *login.Cloud
 	logoutKey []byte
 }
 
@@ -44,11 +43,12 @@ func New(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Ring, issuer str
 		return nil, errors.New("invalid provider configuration")
 	}
 	s := &server{issuer: issuer, storage: storage{store: platform.Store{Pool: pool}, keys: keys}, source: source}
+	s.cloud, _ = source.(*login.Cloud)
 	if err := s.storage.store.CheckIssuer(ctx, issuer); err != nil {
 		return nil, err
 	}
 	var err error
-	s.logoutKey, err = hkdf.Key(sha256.New, cryptoKey[:], nil, "oiam/v1/browser-logout", 32)
+	s.logoutKey, err = login.LogoutKey(cryptoKey)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +68,8 @@ func New(ctx context.Context, pool *pgxpool.Pool, keys *keyring.Ring, issuer str
 	mux.HandleFunc("GET "+provider.AuthorizationEndpoint().Relative(), s.authorize)
 	mux.HandleFunc("POST "+provider.AuthorizationEndpoint().Relative(), s.authorize)
 	mux.HandleFunc("GET /login", s.login)
+	mux.HandleFunc("GET /login/resume", s.recoveryPage)
+	mux.HandleFunc("POST /login/resume", s.resume)
 	mux.HandleFunc("GET /authorize/callback", s.callback)
 	mux.HandleFunc("POST "+provider.TokenEndpoint().Relative(), s.token)
 	mux.HandleFunc("GET "+provider.UserinfoEndpoint().Relative(), s.userInfo)
@@ -109,7 +111,7 @@ func (s *server) discover(w http.ResponseWriter, r *http.Request) {
 		TokenEndpointAuthMethodsSupported:      []oidc.AuthMethod{oidc.AuthMethodBasic},
 		RevocationEndpointAuthMethodsSupported: []oidc.AuthMethod{oidc.AuthMethodBasic},
 		CodeChallengeMethodsSupported:          []oidc.CodeChallengeMethod{oidc.CodeChallengeMethodS256},
-		ClaimsSupported:                        []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "azp", "at_hash", "c_hash", "platform_sid"},
+		ClaimsSupported:                        []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "azp", "at_hash", "c_hash", "platform_sid", "subject_version", "policy_version"},
 	})
 }
 
@@ -167,6 +169,11 @@ func cookie(name, value string, age int) *http.Cookie {
 	return &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: age}
 }
 
+func pilotCallback(client, redirect string) bool {
+	u, err := url.Parse(redirect)
+	return client == "yaji-web" && err == nil && redirect == "https://"+u.Host+"/api/auth/oidc/callback" && config.ValidIssuer("https://"+u.Host)
+}
+
 func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && !isFormPost(r) {
 		fail(w, 400, "invalid_request")
@@ -175,6 +182,10 @@ func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	in, err := op.ParseAuthorizeRequest(r, s.provider.Decoder())
 	if err != nil || !allowed(r.Form, "client_id", "redirect_uri", "scope", "response_type", "response_mode", "state", "nonce", "code_challenge", "code_challenge_method") {
+		fail(w, 400, "invalid_request")
+		return
+	}
+	if s.cloud != nil && !pilotCallback(in.ClientID, in.RedirectURI) {
 		fail(w, 400, "invalid_request")
 		return
 	}
@@ -264,16 +275,17 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	if s.cloud != nil {
+		w.Header().Set("Location", s.cloud.Origin+"/auth/oiam?transaction_id="+url.QueryEscape(id))
+		w.WriteHeader(http.StatusFound)
+		return
+	}
 	user, err := s.source.Confirm(r, id)
 	if err != nil {
 		s.deny(w, ctx, id, browser)
 		return
 	}
-	// Multiple tabs can finish the same login out of order. Each response
-	// must carry an equally valid logout credential for that session.
-	mac := hmac.New(sha256.New, s.logoutKey)
-	mac.Write([]byte(user.SessionRef))
-	logout := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	logout := login.LogoutCookie(s.logoutKey, user.SessionRef)
 	if err := s.storage.store.Confirm(ctx, id, browser, logout, user); err != nil {
 		if errors.Is(err, platform.ErrDenied) || errors.Is(err, pgx.ErrNoRows) {
 			s.deny(w, ctx, id, browser)
@@ -300,6 +312,9 @@ func (s *server) callback(w http.ResponseWriter, r *http.Request) {
 	id, browser := binding(r)
 	if browser == "" {
 		fail(w, 403, "access_denied")
+		return
+	}
+	if !s.liveRequest(w, ctx, id, browser, "") {
 		return
 	}
 	var target string

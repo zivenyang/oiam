@@ -1,0 +1,679 @@
+{
+  "version": "yaji-direct-read-v1",
+  "now": 1800000000,
+  "cloud": {
+    "profile": "yaji-direct-read-v1",
+    "issuer": "https://cloud.example.test/id",
+    "web_client": "works-web",
+    "redirect_uri": "https://works.example.test/api/auth/oidc/callback",
+    "client_id": "lotus-reader",
+    "as_issuer": "https://works.example.test",
+    "token_endpoint": "https://works.example.test/oauth/token",
+    "resource": "https://works.example.test/mcp",
+    "subjects": [
+      "P-A9m:7"
+    ],
+    "methods": [
+      "password",
+      "ldap",
+      "unigate"
+    ],
+    "purpose": "read",
+    "scope": "yaji:read",
+    "source_dns": "status.cloud.example.test",
+    "receiver_dns": "events.works.example.test",
+    "status": "https://status.cloud.example.test/internal/direct/v1/access-status",
+    "events": "https://events.works.example.test/internal/direct/v1/identity-events",
+    "reconcile": "https://status.cloud.example.test/internal/direct/v1/reconcile",
+    "oidc_jwks": "https://cloud.example.test/id/jwks",
+    "authorization_endpoint": "https://cloud.example.test/id/authorize",
+    "oidc_token_endpoint": "https://cloud.example.test/id/token",
+    "user_kid": "delegate-1",
+    "client_kid": "reader-1",
+    "local": {
+      "web_secret_ref": "web-registration",
+      "oidc_key_ref": "op",
+      "user_key_ref": "delegation",
+      "client_key_ref": "reader",
+      "tls_ref": "source",
+      "ca_ref": "pair-ca"
+    }
+  },
+  "yaji": {
+    "profile": "yaji-direct-read-v1",
+    "issuer": "https://cloud.example.test/id",
+    "web_client": "works-web",
+    "redirect_uri": "https://works.example.test/api/auth/oidc/callback",
+    "client_id": "lotus-reader",
+    "as_issuer": "https://works.example.test",
+    "token_endpoint": "https://works.example.test/oauth/token",
+    "resource": "https://works.example.test/mcp",
+    "subjects": [
+      "P-A9m:7"
+    ],
+    "methods": [
+      "password",
+      "ldap",
+      "unigate"
+    ],
+    "purpose": "read",
+    "scope": "yaji:read",
+    "source_dns": "status.cloud.example.test",
+    "receiver_dns": "events.works.example.test",
+    "status": "https://status.cloud.example.test/internal/direct/v1/access-status",
+    "events": "https://events.works.example.test/internal/direct/v1/identity-events",
+    "reconcile": "https://status.cloud.example.test/internal/direct/v1/reconcile",
+    "oidc_jwks": "https://cloud.example.test/id/jwks",
+    "authorization_endpoint": "https://cloud.example.test/id/authorize",
+    "oidc_token_endpoint": "https://cloud.example.test/id/token",
+    "user_kid": "delegate-1",
+    "client_kid": "reader-1",
+    "local": {
+      "web_secret_ref": "rp-client",
+      "user_jwks_ref": "trusted-delegation",
+      "client_jwks_ref": "trusted-reader",
+      "tls_ref": "receiver",
+      "ca_ref": "pair-ca",
+      "provision": "allowlisted-member"
+    }
+  },
+  "enterprise": {
+    "issuer": "https://identity.example.test/org/blue",
+    "cloud_sub": "C.pair-17",
+    "yaji_sub": "Y.Pair-83",
+    "session_max_seconds": 3600,
+    "delegation": false
+  },
+  "state": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "login_sid": "device-A-synthetic-0001",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "purpose": "read",
+    "scope": "yaji:read",
+    "generation": 5,
+    "registered": true,
+    "active": true,
+    "interaction": true,
+    "conflict": false,
+    "expires_at": 1800000420,
+    "consumed": [],
+    "issued_jti": "synthetic-user-ref-0001",
+    "member_id": "usr_demo",
+    "previous_cursor": "page_A",
+    "method": "password"
+  },
+  "user_header": {
+    "alg": "RS256",
+    "typ": "JWT",
+    "kid": "delegate-1"
+  },
+  "client_header": {
+    "alg": "RS256",
+    "typ": "JWT",
+    "kid": "reader-1"
+  },
+  "user": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "login_sid": "device-A-synthetic-0001",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "purpose": "read",
+    "scope": "yaji:read",
+    "generation": 5,
+    "aud": "https://works.example.test/oauth/token",
+    "iat": 1800000000,
+    "exp": 1800000060,
+    "jti": "synthetic-user-ref-0001"
+  },
+  "client": {
+    "iss": "lotus-reader",
+    "sub": "lotus-reader",
+    "aud": "https://works.example.test/oauth/token",
+    "iat": 1800000000,
+    "exp": 1800000060,
+    "jti": "synthetic-client-ref-01"
+  },
+  "form": {
+    "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    "assertion": "$user",
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "scope": "yaji:read",
+    "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    "client_assertion": "$client"
+  },
+  "web": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "login_sid": "device-A-synthetic-0001",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "works-web",
+    "resource": "https://works.example.test",
+    "stage": "web"
+  },
+  "exchange": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "login_sid": "device-A-synthetic-0001",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "purpose": "read",
+    "scope": "yaji:read",
+    "generation": 5,
+    "stage": "exchange",
+    "assertion_jti": "synthetic-user-ref-0001"
+  },
+  "use": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "login_sid": "device-A-synthetic-0001",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "purpose": "read",
+    "scope": "yaji:read",
+    "generation": 5,
+    "stage": "use",
+    "assertion_jti": "synthetic-user-ref-0001"
+  },
+  "positive": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "login_sid": "device-A-synthetic-0001",
+    "subject_version": 7,
+    "policy_version": 3,
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "purpose": "read",
+    "scope": "yaji:read",
+    "generation": 5,
+    "stage": "exchange",
+    "assertion_jti": "synthetic-user-ref-0001",
+    "active": true,
+    "checked_at": 1800000000,
+    "expires_at": 1800000420
+  },
+  "negative": {
+    "active": false,
+    "checked_at": 1800000000
+  },
+  "event": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "sub": "P-A9m:7",
+    "seq": 8,
+    "event_id": "event-8",
+    "occurred_at": 1800000001,
+    "type": "delegation.changed",
+    "client_id": "lotus-reader",
+    "resource": "https://works.example.test/mcp",
+    "generation": 6
+  },
+  "receipt": {
+    "event_id": "event-8",
+    "seq": 8,
+    "result": "applied"
+  },
+  "reconcile": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "after_seq": 7
+  },
+  "watermark": {
+    "profile": "yaji-direct-read-v1",
+    "iss": "https://cloud.example.test/id",
+    "after_seq": 7,
+    "head_seq": 8
+  },
+  "token": {
+    "access_token": "$opaque",
+    "token_type": "Bearer",
+    "expires_in": 300,
+    "scope": "yaji:read",
+    "resource": "https://works.example.test/mcp",
+    "member_id": "usr_demo"
+  },
+  "whoami": {
+    "user": {
+      "id": "usr_demo"
+    },
+    "auth": {
+      "resource": "https://works.example.test/mcp",
+      "scopes": [
+        "yaji:read"
+      ]
+    }
+  },
+  "call": {
+    "name": "yaji_list_my_works",
+    "arguments": {
+      "limit": 10
+    }
+  },
+  "cases": [
+    {
+      "name": "first-use",
+      "patch": {},
+      "expect": "ok"
+    },
+    {
+      "name": "next-page",
+      "patch": {
+        "call.arguments": {
+          "cursor": "page_A",
+          "limit": 100
+        }
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "identity",
+      "patch": {
+        "call": {
+          "name": "yaji_whoami",
+          "arguments": {}
+        }
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "short-session",
+      "patch": {
+        "state.expires_at": 1800000060,
+        "positive.expires_at": 1800000060,
+        "token.expires_in": 60
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "restored-new",
+      "patch": {
+        "user.generation": 7,
+        "state.generation": 7,
+        "exchange.generation": 7,
+        "positive.generation": 7,
+        "use.generation": 7,
+        "client.jti": "synthetic-client-ref-02",
+        "state.issued_jti": "synthetic-user-ref-0002",
+        "user.jti": "synthetic-user-ref-0002",
+        "exchange.assertion_jti": "synthetic-user-ref-0002",
+        "use.assertion_jti": "synthetic-user-ref-0002",
+        "positive.assertion_jti": "synthetic-user-ref-0002"
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "state.registered",
+      "patch": {
+        "state.registered": false
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "cloud.issuer",
+      "patch": {
+        "cloud.issuer": "https://cloud.example.test/id/"
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "state.method",
+      "patch": {
+        "state.method": "job"
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "state.interaction",
+      "patch": {
+        "state.interaction": false
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "yaji.source_dns",
+      "patch": {
+        "yaji.source_dns": "other.example.test"
+      },
+      "expect": "forbidden"
+    },
+    {
+      "name": "form.client_id",
+      "patch": {
+        "form.client_id": "works-web"
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "client.iss",
+      "patch": {
+        "client.iss": "works-web"
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "client.aud",
+      "patch": {
+        "client.aud": [
+          "https://works.example.test/oauth/token"
+        ]
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "client.exp",
+      "patch": {
+        "client.exp": 1800000061
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "client_header.kid",
+      "patch": {
+        "client_header.kid": "delegate-1"
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "replay-invalid_client",
+      "patch": {
+        "state.consumed": [
+          "synthetic-client-ref-01"
+        ]
+      },
+      "expect": "invalid_client"
+    },
+    {
+      "name": "user.iss",
+      "patch": {
+        "user.iss": "https://cloud.example.test/id/"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.aud",
+      "patch": {
+        "user.aud": "https://works.example.test/mcp"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.resource",
+      "patch": {
+        "user.resource": "https://works.example.test"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.exp",
+      "patch": {
+        "user.exp": 1800000000
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.iat",
+      "patch": {
+        "user.iat": 1800000003
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.jti",
+      "patch": {
+        "user.jti": "synthetic-client-ref-01"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.profile",
+      "patch": {
+        "user.profile": "yaji-read-v2"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.sub",
+      "patch": {
+        "user.sub": "p-a9m:7"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.login_sid",
+      "patch": {
+        "user.login_sid": "device-B"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.generation",
+      "patch": {
+        "user.generation": true
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user.subject_version",
+      "patch": {
+        "user.subject_version": null
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "user_header.jku",
+      "patch": {
+        "user_header.jku": "https://cloud.example.test/id"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "state.active",
+      "patch": {
+        "state.active": false
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "state.conflict",
+      "patch": {
+        "state.conflict": true
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "state.generation",
+      "patch": {
+        "state.generation": 7
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "state.iss",
+      "patch": {
+        "state.iss": "https://new.example.test"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "replay-invalid_grant",
+      "patch": {
+        "state.consumed": [
+          "synthetic-user-ref-0001"
+        ]
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "state.issued_jti",
+      "patch": {
+        "state.issued_jti": "absent"
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "state.policy_version",
+      "patch": {
+        "state.policy_version": 4
+      },
+      "expect": "invalid_grant"
+    },
+    {
+      "name": "form.extra",
+      "patch": {
+        "form.extra": "x"
+      },
+      "expect": "invalid_request"
+    },
+    {
+      "name": "form.resource",
+      "patch": {
+        "form.resource": "https://works.example.test/oauth/token"
+      },
+      "expect": "invalid_target"
+    },
+    {
+      "name": "form.scope",
+      "patch": {
+        "form.scope": "yaji:write"
+      },
+      "expect": "invalid_scope"
+    },
+    {
+      "name": "positive.checked_at",
+      "patch": {
+        "positive.checked_at": 1799999997
+      },
+      "expect": "status_error"
+    },
+    {
+      "name": "positive.stage",
+      "patch": {
+        "positive.stage": "use"
+      },
+      "expect": "status_error"
+    },
+    {
+      "name": "use.login_sid",
+      "patch": {
+        "use.login_sid": "device-B"
+      },
+      "expect": "status_error"
+    },
+    {
+      "name": "web.client_id",
+      "patch": {
+        "web.client_id": "lotus-reader"
+      },
+      "expect": "status_error"
+    },
+    {
+      "name": "positive.active",
+      "patch": {
+        "positive.active": false
+      },
+      "expect": "status_error"
+    },
+    {
+      "name": "token.expires_in",
+      "patch": {
+        "token.expires_in": 301
+      },
+      "expect": "bad_response"
+    },
+    {
+      "name": "token.refresh_token",
+      "patch": {
+        "token.refresh_token": "$unexpected"
+      },
+      "expect": "bad_response"
+    },
+    {
+      "name": "whoami.user.id",
+      "patch": {
+        "whoami.user.id": "other"
+      },
+      "expect": "bad_response"
+    },
+    {
+      "name": "token.resource",
+      "patch": {
+        "token.resource": "https://works.example.test"
+      },
+      "expect": "bad_response"
+    },
+    {
+      "name": "call.name",
+      "patch": {
+        "call.name": "yaji_mark_notification_read"
+      },
+      "expect": "denied"
+    },
+    {
+      "name": "call.arguments.limit",
+      "patch": {
+        "call.arguments.limit": true
+      },
+      "expect": "denied"
+    },
+    {
+      "name": "call.arguments.cursor",
+      "patch": {
+        "call.arguments.cursor": "not_issued"
+      },
+      "expect": "denied"
+    },
+    {
+      "name": "call.arguments.owner",
+      "patch": {
+        "call.arguments.owner": "other"
+      },
+      "expect": "denied"
+    },
+    {
+      "name": "call.arguments.limit ",
+      "patch": {
+        "call.arguments.limit ": 1
+      },
+      "expect": "denied"
+    },
+    {
+      "name": "receipt.seq",
+      "patch": {
+        "receipt.seq": 7
+      },
+      "expect": "event_error"
+    },
+    {
+      "name": "event.resource",
+      "patch": {
+        "event.resource": "https://works.example.test"
+      },
+      "expect": "event_error"
+    },
+    {
+      "name": "watermark.head_seq",
+      "patch": {
+        "watermark.head_seq": 6
+      },
+      "expect": "event_error"
+    }
+  ]
+}

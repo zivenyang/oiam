@@ -1,0 +1,34 @@
+{
+  "headers": {"Content-Type":"application/json","X-Request-ID":"example-request"},
+  "confirm": {
+    "headers":{"Idempotency-Key":"example-once"},
+    "request":{"transaction_id":"example-transaction","login_sid":"example-login"},
+    "response":{"completion_code":"example-once-only","expires_at":1800000060}
+  },
+  "session-status": {
+    "request":{"login_sid":"example-login"},
+    "response":{"active":true,"login_sid":"example-login","sub":"00000000-0000-4000-8000-000000000001","auth_time":1799999900,"method":"ldap","expires_at":1800000900,"subject_version":7,"checked_at":1800000000}
+  },
+  "subject-status": {
+    "request":{"sub":"00000000-0000-4000-8000-000000000001"},
+    "response":{"active":true,"sub":"00000000-0000-4000-8000-000000000001","status":"active","subject_version":7,"checked_at":1800000000}
+  },
+  "access-status": [
+    {
+      "request":{"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","application_id":"yaji","mode":"session","platform_sid":"00000000-0000-4000-8000-000000000002"},
+      "response":{"active":true,"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","application_id":"yaji","mode":"session","platform_sid":"00000000-0000-4000-8000-000000000002","expires_at":1800000900,"subject_version":7,"policy_version":3,"checked_at":1800000000}
+    },
+    {
+      "request":{"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","application_id":"yaji","mode":"subject","subject_version":7,"policy_version":3},
+      "response":{"active":true,"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","application_id":"yaji","mode":"subject","subject_version":7,"policy_version":3,"checked_at":1800000000}
+    }
+  ],
+  "inactive":{"active":false,"checked_at":1800000000},
+  "events":[
+    {"event_id":"event-1","type":"login.revoked","occurred_at":1800000001,"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","subject_version":7,"login_sid":"example-login","reason":"switch"},
+    {"event_id":"event-2","type":"session.revoked","occurred_at":1800000002,"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","subject_version":7,"platform_sid":"00000000-0000-4000-8000-000000000002","reason":"switch"},
+    {"event_id":"event-3","type":"subject.changed","occurred_at":1800000003,"iss":"https://issuer.example.test","sub":"00000000-0000-4000-8000-000000000001","subject_version":8,"status":"suspended","reason":"suspended"}
+  ],
+  "receipt":{"event_id":"event-1","result":"applied"},
+  "error":{"error":"temporarily_unavailable","request_id":"example-request"}
+}

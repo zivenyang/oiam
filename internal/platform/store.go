@@ -14,18 +14,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zivenyang/oiam/internal/v1"
 )
 
 type Store struct{ Pool *pgxpool.Pool }
 
 var (
-	ErrDenied     = errors.New("access denied")
-	identifier    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
-	canonicalUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	ErrDenied  = errors.New("access denied")
+	identifier = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 )
 
 func validUUID(id string) bool {
-	return canonicalUUID.MatchString(id) && id != "00000000-0000-0000-0000-000000000000"
+	return v1.ValidUUID(id)
 }
 
 // Only high-entropy random values are stored by digest, never user passwords.
@@ -49,10 +49,27 @@ func (s Store) CheckIssuer(ctx context.Context, issuer string) error {
 func (s Store) Register(ctx context.Context, app, client, callback, secret string) error {
 	u, err := url.Parse(callback)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.RawQuery != "" || u.ForceQuery || u.String() != callback || len(callback) > 2048 || u.User != nil || strings.ContainsAny(callback, "#*\\") ||
-		!identifier.MatchString(app) || !identifier.MatchString(client) || len(secret) < 32 || len(secret) > 256 {
+		client == v1.DelegationClient || !identifier.MatchString(app) || !identifier.MatchString(client) || len(secret) < 32 || len(secret) > 256 {
 		return errors.New("invalid application registration")
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		// Serialize Web and delegation client names even during concurrent registration.
+		var current bool
+		if err := tx.QueryRow(ctx, "SELECT to_regclass('m5_clients') IS NOT NULL").Scan(&current); err != nil {
+			return err
+		}
+		if current {
+			if _, err := tx.Exec(ctx, "LOCK TABLE oauth_clients IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+				return err
+			}
+			var taken bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM m5_clients WHERE client_id=$1)", client).Scan(&taken); err != nil {
+				return err
+			}
+			if taken {
+				return ErrDenied
+			}
+		}
 		if _, err := tx.Exec(ctx, "INSERT INTO applications(id) VALUES ($1) ON CONFLICT DO NOTHING", app); err != nil {
 			return err
 		}
@@ -139,6 +156,9 @@ type Queryer interface {
 }
 
 func LoadClient(ctx context.Context, db Queryer, id string) (Client, error) {
+	if id == v1.DelegationClient {
+		return Client{}, ErrDenied
+	}
 	c := Client{ID: id}
 	err := db.QueryRow(ctx, `SELECT c.secret_hash, array_agg(r.uri ORDER BY r.uri)
         FROM oauth_clients c JOIN applications a ON a.id=c.app_id
@@ -154,6 +174,12 @@ func (s Store) Cleanup(ctx context.Context) error {
 		"DELETE FROM platform_sessions WHERE expires_at <= now()",
 		"DELETE FROM auth_requests WHERE expires_at <= now()",
 		"DELETE FROM access_tokens WHERE expires_at <= now()",
+		"DELETE FROM confirmation_keys WHERE expires_at <= now()",
+		"DELETE FROM delegation_requests WHERE retain_until <= now()",
+		"DELETE FROM m5_reservations WHERE retain_until <= now()",
+		"DELETE FROM m5_grants WHERE until_at <= now()-interval '24 hours'",
+		"DELETE FROM signing_keys WHERE purpose LIKE 'm5/%' AND verify_until<=now() AND EXISTS(SELECT FROM m5_instances WHERE initialized AND 'm5/'||instance_id=purpose)",
+		"DELETE FROM write_reviews WHERE deadline <= now() - interval '24 hours'",
 	} {
 		if _, err := s.Pool.Exec(ctx, query); err != nil {
 			return err
