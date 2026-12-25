@@ -15,9 +15,14 @@ import (
 // Run keeps reconciliation independent of a slow or unavailable relying
 // party. Leases allow several replicas and automatically recover on restart.
 func (e Events) Run(ctx context.Context) {
+	e.RunWithDelivery(ctx, true)
+}
+func (e Events) RunWithDelivery(ctx context.Context, legacy bool) {
 	var workers sync.WaitGroup
 	workers.Go(func() { e.drain(ctx, true) })
-	workers.Go(func() { e.drain(ctx, false) })
+	if legacy {
+		workers.Go(func() { e.drain(ctx, false) })
+	}
 	defer workers.Wait()
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()

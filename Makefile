@@ -2,6 +2,8 @@
 .PHONY: help build test integration check cross db-up db-down dev admin m2 m2-dev m2-browser m3 m3-dev m3-joint m4 m4-direct m3.5
 
 help:
+	@echo "make m5            Check M5 contracts, disposable DB, CLI and HTTPS reference peers"
+	@echo "make m5-joint      Verify product driver evidence (M5_DRIVER, MODE=all|central|direct)"
 	@echo "make m4-joint     Real peers and browser confirmation (MODE=all|central|direct)"
 	@echo "make m3.5          Check bilateral contracts and isolated peers (SCENARIO=local by default)"
 	@echo "make m4            Check both write profiles, migration, CLI and mTLS peers"
@@ -99,3 +101,16 @@ dev: build db-up
 
 admin: build db-up
 	@./scripts/dev.sh ./bin/oiam-admin $(ARGS)
+
+.PHONY: m5 m5-vectors m5-joint
+m5-vectors:
+	@shasum -a 256 -c contracts/m5.sha256
+	@python3 -IB contracts/m5/check.py
+	@GOPROXY=off GOWORK=off GOTOOLCHAIN=local go test -count=1 contracts/m5/vectors_test.go
+	@python3 -B scripts/test_m5_joint.py
+
+m5: m5-vectors
+	@./scripts/m5.sh
+
+m5-joint: m5-vectors
+	@MODE="$(MODE)" python3 -IB scripts/m5_joint.py

@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -14,7 +15,7 @@ import (
 	"github.com/zivenyang/oiam/internal/platform"
 )
 
-var usage = errors.New("usage: oiam-admin migrate | rotate | cleanup | register APP CLIENT CALLBACK | grant APP UUID | remove-grant APP UUID | disable UUID | enable UUID | revoke-session SID | rotate-delegation | revoke-delegation UUID | restore-delegation UUID | enable-write UUID FAMILY | revoke-write UUID FAMILY")
+var usage = errors.New("usage: oiam-admin migrate | rotate | cleanup | register APP CLIENT CALLBACK | grant APP UUID | remove-grant APP UUID | disable UUID | enable UUID | revoke-session SID | rotate-delegation | revoke-delegation UUID | restore-delegation UUID | enable-write UUID FAMILY | revoke-write UUID FAMILY | m5-status | m5-* (see docs/m5-operations.md)")
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
@@ -32,6 +33,9 @@ func run(ctx context.Context, args []string) error {
 		"enable-write": 2, "revoke-write": 2, "rotate-delegation": 0, "revoke-delegation": 1, "restore-delegation": 1,
 		"migrate": 0, "rotate": 0, "cleanup": 0, "register": 3,
 		"grant": 2, "remove-grant": 2, "disable": 1, "enable": 1, "revoke-session": 1,
+	}
+	for k, v := range platform.MultiCommands {
+		arity[k] = v
 	}
 	if len(args) == 0 {
 		return usage
@@ -72,6 +76,16 @@ func run(ctx context.Context, args []string) error {
 		if err := keys.Ensure(ctx); err != nil {
 			return errors.New("OIDC signing key initialization failed")
 		}
+	}
+	if _, ok := platform.MultiCommands[cmd]; ok {
+		state, err := store.MultiAdmin(ctx, cfg.Issuer, cfg.DelegationWrapKey, cmd, args[1:])
+		if err != nil {
+			return errors.New("M5 command failed, check registration, state and arguments")
+		}
+		if state != "" {
+			fmt.Println(state)
+		}
+		return nil
 	}
 	switch cmd {
 	case "enable-write", "revoke-write":

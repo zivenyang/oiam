@@ -161,6 +161,11 @@ async def fault_and_logout(i, cloud, issuer, note):
     inbox = "identity_events" if issuer else "write_events"
 
     async def drained():
+        # The direct read and write senders commit acknowledgements independently.
+        if not issuer and await cloud.fetchval(
+            "select count(*) from direct_events where delivered_at is null or blocked"
+        ):
+            return False
         if issuer and await issuer.fetchval("select count(*) from identity_jobs"):
             return False
         return not await cloud.fetchval(

@@ -9,9 +9,11 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zivenyang/oiam/internal/config"
+	"github.com/zivenyang/oiam/internal/m5"
 	"github.com/zivenyang/oiam/internal/v1"
 )
 
@@ -23,6 +25,7 @@ const (
 
 type Config struct {
 	ListenAddr, CloudOrigin, DelegationOrigin string
+	Multi, Legacy                             bool
 	TLS                                       *tls.Config
 	Client                                    *Client
 }
@@ -32,6 +35,11 @@ var errIdentity = errors.New("invalid internal service certificate")
 // Load enables the integration as one unit. Never substitute public PKI roots,
 // the public HTTPS key pair or proxy-derived service identities.
 func Load() (*Config, error) {
+	flag := os.Getenv("OIAM_M5")
+	if flag != "" && flag != "0" && flag != "1" {
+		return nil, errors.New("invalid OIAM_M5")
+	}
+	multi := flag == "1"
 	addr := os.Getenv("OIAM_INTERNAL_LISTEN_ADDR")
 	ca := os.Getenv("OIAM_INTERNAL_CA_FILE")
 	cert := os.Getenv("OIAM_INTERNAL_CERT_FILE")
@@ -43,13 +51,13 @@ func Load() (*Config, error) {
 	if origin != "" && (!config.ValidIssuer(origin) || origin == auth || origin == web || origin == rp || origin == os.Getenv("OIAM_ISSUER")) {
 		return nil, errors.New("invalid OIAM_DELEGATION_ORIGIN")
 	}
-	if origin == "" && addr == "" && ca == "" && cert == "" && key == "" && web == "" && auth == "" && rp == "" {
+	if !multi && origin == "" && addr == "" && ca == "" && cert == "" && key == "" && web == "" && auth == "" && rp == "" {
 		return nil, nil
 	}
 	_, port, err := net.SplitHostPort(addr)
 	n, portErr := strconv.ParseUint(port, 10, 16)
 	if err != nil || portErr != nil || n == 0 || ca == "" || cert == "" || key == "" ||
-		!config.ValidIssuer(web) || !config.ValidIssuer(auth) || !config.ValidIssuer(rp) ||
+		!config.ValidIssuer(web) || !config.ValidIssuer(auth) || (!config.ValidIssuer(rp) && !(multi && rp == "" && origin == "")) ||
 		web == auth || web == rp || auth == rp {
 		return nil, errors.New("incomplete or invalid internal identity configuration")
 	}
@@ -79,7 +87,10 @@ func Load() (*Config, error) {
 		}
 	}
 
-	peers := []string{cloud, yaji}
+	peers := []string{cloud}
+	if rp != "" {
+		peers = append(peers, yaji)
+	}
 	if origin != "" {
 		peers = append(peers, v1.Gateway)
 	}
@@ -87,14 +98,25 @@ func Load() (*Config, error) {
 		MinVersion:   tls.VersionTLS12,
 		Certificates: []tls.Certificate{pair},
 		ClientCAs:    roots, ClientAuth: tls.RequireAndVerifyClientCert,
-		VerifyConnection:       verifyPeer(peers...),
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if multi {
+				p := caller(&state)
+				for _, prefix := range []string{m5.Gateway, m5.Resource} {
+					if strings.HasPrefix(p, prefix) && m5.Name(strings.TrimPrefix(p, prefix)) {
+						return nil
+					}
+				}
+			}
+			return verifyPeer(peers...)(state)
+		},
 		SessionTicketsDisabled: true,
 	}
 	return &Config{
-		ListenAddr: addr, CloudOrigin: web, DelegationOrigin: origin, TLS: server,
+		Multi: multi, Legacy: rp != "", ListenAddr: addr, CloudOrigin: web, DelegationOrigin: origin, TLS: server,
 		Client: &Client{
-			auth: newPeer(auth, cloud, roots, pair),
-			rp:   newPeer(rp, yaji, roots, pair),
+			multi: func(origin, id string) peer { return newPeer(origin, id, roots, pair) },
+			auth:  newPeer(auth, cloud, roots, pair),
+			rp:    newPeer(rp, yaji, roots, pair),
 		},
 	}, nil
 }

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -131,15 +132,30 @@ func run(ctx context.Context) error {
 	errs := make(chan error, 2)
 	servers := []*http.Server{srv}
 	if internal != nil {
+		handler := bridge.Handler(sso)
+		jobs, stop := context.WithCancel(ctx)
+		var multi platform.Multi
+		if internal.Multi {
+			multi = platform.Multi{SSO: sso, Wrap: cfg.DelegationWrapKey, Peer: internal.Client}
+			handler = bridge.MultiHandler(handler, multi)
+		}
 		api := &http.Server{
-			Handler: bridge.Handler(sso), TLSConfig: internal.TLS, ErrorLog: log.New(httpLog{}, "", 0),
+			Handler: handler, TLSConfig: internal.TLS, ErrorLog: log.New(httpLog{}, "", 0),
 			ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second,
 		}
 		servers = append(servers, api)
 		go func() { errs <- api.ServeTLS(private, "", "") }()
-		jobs, stop := context.WithCancel(ctx)
+
 		stopped := make(chan struct{})
-		go func() { defer close(stopped); sso.Run(jobs) }()
+		go func() {
+			defer close(stopped)
+			var workers sync.WaitGroup
+			workers.Go(func() { sso.Events.RunWithDelivery(jobs, internal.Legacy) })
+			if internal.Multi {
+				workers.Go(func() { multi.Run(jobs) })
+			}
+			workers.Wait()
+		}()
 		defer func() { stop(); <-stopped }()
 	}
 	defer func() {

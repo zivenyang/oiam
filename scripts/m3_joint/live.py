@@ -223,12 +223,12 @@ class Lab:
         note(
             "PASS callback, four internal URI identities, separate OIDC, delegation and two gateway keys"
         )
-        assert await self.issuer_db.fetchval("select count(*) from schema_migrations") == 11
+        assert await self.issuer_db.fetchval("select count(*) from schema_migrations") == 12
         await matrix.verify_sql(self.issuer_db, ROOT / "oiam/migrations")
         await matrix.verify_sql(self.rp_db, ROOT / "yaji/backend/migrations")
         await self.check_read_only()
         assert self.config.yaji_mcp_mode == "delegated_read" and self.config.auth_session_tracking
-        note("PASS 046 / 011 / 0044, delegated_read, web SSO, fixed resource, dual CA, pilot-0")
+        note("PASS 047 / 012 / 0045, delegated_read, web SSO, fixed resource, dual CA, pilot-0")
 
         async def session():
             async with self.factory() as db:
@@ -240,7 +240,7 @@ class Lab:
         self.ws = await stack.enter_async_context(chat.transport(self.r, self.factory, self.patch))
 
     async def check_read_only(self):
-        await matrix.verify_read_only(self.cloud_db, self.rp_db)
+        await matrix.verify_read_only(self.cloud_db, self.rp_db, self.issuer_db)
         assert not await self.issuer_db.fetchval(
             "select exists(select from write_policies where enabled) "
             "or exists(select from write_reviews) "

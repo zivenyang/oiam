@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5"
+	"github.com/zivenyang/oiam/internal/m5"
 	"github.com/zivenyang/oiam/internal/v1"
 	"github.com/zivenyang/oiam/internal/v3"
 )
@@ -27,10 +28,21 @@ func (r *Ring) SignWrite(ctx context.Context, tx pgx.Tx, claims v3.Claims) (stri
 	return r.signDelegation(ctx, tx, claims.JTI, claims)
 }
 
+func (r *Ring) SignRead(ctx context.Context, tx pgx.Tx, u m5.Claims) (string, string, error) {
+	if r.purpose != "m5/"+u.Instance || !u.Valid() || !v1.ValidJWTID(u.JTI) {
+		return "", "", errKey
+	}
+	return r.sign(ctx, tx, u)
+}
+
 func (r *Ring) signDelegation(ctx context.Context, tx pgx.Tx, jti string, claims any) (string, string, error) {
 	if r.purpose != "delegation" || !v1.ValidJWTID(jti) {
 		return "", "", errKey
 	}
+	return r.sign(ctx, tx, claims)
+}
+
+func (r *Ring) sign(ctx context.Context, tx pgx.Tx, claims any) (string, string, error) {
 	kid, key, err := r.SigningTx(ctx, tx)
 	if err != nil {
 		return "", "", err
@@ -58,7 +70,7 @@ func (r *Ring) DelegationKeys(ctx context.Context) (jose.JSONWebKeySet, error) {
 
 func (r *Ring) delegationKeys(ctx context.Context, db keyReader) (jose.JSONWebKeySet, error) {
 	var set jose.JSONWebKeySet
-	if r.purpose != "delegation" {
+	if r.purpose != "delegation" && !r.instance() {
 		return set, errKey
 	}
 	keys, err := r.public(ctx, db)

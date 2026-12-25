@@ -53,6 +53,23 @@ func (s Store) Register(ctx context.Context, app, client, callback, secret strin
 		return errors.New("invalid application registration")
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		// Serialize Web and delegation client names even during concurrent registration.
+		var current bool
+		if err := tx.QueryRow(ctx, "SELECT to_regclass('m5_clients') IS NOT NULL").Scan(&current); err != nil {
+			return err
+		}
+		if current {
+			if _, err := tx.Exec(ctx, "LOCK TABLE oauth_clients IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+				return err
+			}
+			var taken bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM m5_clients WHERE client_id=$1)", client).Scan(&taken); err != nil {
+				return err
+			}
+			if taken {
+				return ErrDenied
+			}
+		}
 		if _, err := tx.Exec(ctx, "INSERT INTO applications(id) VALUES ($1) ON CONFLICT DO NOTHING", app); err != nil {
 			return err
 		}
@@ -159,6 +176,9 @@ func (s Store) Cleanup(ctx context.Context) error {
 		"DELETE FROM access_tokens WHERE expires_at <= now()",
 		"DELETE FROM confirmation_keys WHERE expires_at <= now()",
 		"DELETE FROM delegation_requests WHERE retain_until <= now()",
+		"DELETE FROM m5_reservations WHERE retain_until <= now()",
+		"DELETE FROM m5_grants WHERE until_at <= now()-interval '24 hours'",
+		"DELETE FROM signing_keys WHERE purpose LIKE 'm5/%' AND verify_until<=now() AND EXISTS(SELECT FROM m5_instances WHERE initialized AND 'm5/'||instance_id=purpose)",
 		"DELETE FROM write_reviews WHERE deadline <= now() - interval '24 hours'",
 	} {
 		if _, err := s.Pool.Exec(ctx, query); err != nil {

@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,6 +33,13 @@ func New(pool *pgxpool.Pool, wrap [32]byte) *Ring {
 func NewDelegation(pool *pgxpool.Pool, wrap [32]byte) *Ring {
 	return &Ring{pool: pool, wrap: wrap, purpose: "delegation"}
 }
+
+// NewInstance isolates the key, AEAD associated data and initialization
+// marker for each resource. Instance identifiers are always SQL parameters.
+func NewInstance(pool *pgxpool.Pool, wrap [32]byte, id string) *Ring {
+	return &Ring{pool: pool, wrap: wrap, purpose: "m5/" + id}
+}
+func (r *Ring) instance() bool { return strings.HasPrefix(r.purpose, "m5/") }
 
 // Ensure verifies the current key. Only a fresh installation can create the
 // first key. Other key purposes are independent.
@@ -57,12 +65,14 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 			}
 			// A partial restore can leave only retired keys, or just the
 			// audit trail once expired verification keys have been removed.
-			// The marker name only comes from the two fixed constructors.
-			marker := r.purpose + "_initialized"
-			tag, err := tx.Exec(ctx, `UPDATE issuer_config SET `+marker+`=true
- WHERE singleton AND NOT `+marker+`
-				AND NOT EXISTS (SELECT FROM signing_keys WHERE purpose=$1)
-				AND NOT EXISTS (SELECT FROM audit_events WHERE kind IN ($2,$3))`,
+			query := `UPDATE m5_instances SET initialized=true WHERE 'm5/'||instance_id=$1 AND NOT initialized`
+			if !r.instance() {
+				marker := r.purpose + "_initialized"
+				query = `UPDATE issuer_config SET ` + marker + `=true WHERE singleton AND NOT ` + marker
+			}
+			tag, err := tx.Exec(ctx, query+`
+                AND NOT EXISTS (SELECT FROM signing_keys WHERE purpose=$1)
+                AND NOT EXISTS (SELECT FROM audit_events WHERE kind IN ($2,$3))`,
 				r.purpose, r.purpose+".key.created", r.purpose+".key.rotated")
 			if err != nil {
 				return err
@@ -106,7 +116,7 @@ func (r *Ring) install(ctx context.Context, rotate bool) error {
 		}
 		// Serialize the actual overlapping set before committing the change.
 		// A rejected rotation rolls back retirement as well as the new key.
-		if rotate && r.purpose == "delegation" {
+		if rotate && (r.purpose == "delegation" || r.instance()) {
 			if _, err := r.delegationKeys(ctx, tx); err != nil {
 				return err
 			}
@@ -194,6 +204,9 @@ func (r *Ring) public(ctx context.Context, db keyReader) (map[string]*rsa.Public
 }
 
 func (r *Ring) Cleanup(ctx context.Context) error {
+	if r.instance() {
+		return errKey
+	}
 	_, err := r.pool.Exec(ctx, `DELETE FROM signing_keys
 		WHERE purpose = $1 AND verify_until <= statement_timestamp()
 		AND EXISTS (SELECT FROM issuer_config WHERE `+r.purpose+`_initialized)`, r.purpose)

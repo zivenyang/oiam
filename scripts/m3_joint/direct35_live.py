@@ -206,7 +206,7 @@ class Pair(live.Lab):
         self.ws = await stack.enter_async_context(chat.transport(self.r, self.factory, self.patch))
         await self.drained()
         note(
-            "PASS direct 046 / 0044, two DBs, dedicated mTLS, registered OP and client, no platform config or binary"
+            "PASS direct 047 / 0045, two DBs, dedicated mTLS, registered OP and client, no platform config or binary"
         )
 
     async def offline(self):

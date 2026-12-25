@@ -67,11 +67,11 @@ func bindSession(ctx context.Context, tx pgx.Tx, logout string, user login.Ident
 	var expiry time.Time
 	if tag.RowsAffected() == 1 {
 		err = tx.QueryRow(ctx, `INSERT INTO platform_sessions
-			(subject,security_version,source_hash,logout_hash,auth_time,expires_at,login_sid,admission_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text,expires_at`,
+			(subject,security_version,source_hash,logout_hash,auth_time,expires_at,login_sid,admission_id,legacy_bound)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')::uuid,$8<>'') RETURNING id::text,expires_at`,
 			user.Subject, user.SecurityVersion, source, digest(logout), user.AuthTime, user.ExpiresAt, user.SessionRef, grant).Scan(&sid, &expiry)
 	} else {
-		err = tx.QueryRow(ctx, `UPDATE platform_sessions SET expires_at=least(expires_at,$1),admission_id=$6
+		err = tx.QueryRow(ctx, `UPDATE platform_sessions SET expires_at=least(expires_at,$1),admission_id=coalesce(NULLIF($6,'')::uuid,admission_id),legacy_bound=legacy_bound OR $6<>''
 			WHERE source_hash=$2 AND subject=$3 AND security_version=$4 AND logout_hash=$5 AND login_sid=$7 AND auth_time=$8
 			AND revoked_at IS NULL AND expires_at>clock_timestamp()
 			RETURNING id::text,expires_at`, user.ExpiresAt, source, user.Subject, user.SecurityVersion, digest(logout), grant, user.SessionRef, user.AuthTime).Scan(&sid, &expiry)

@@ -12,6 +12,8 @@ oiam 是独立的 Go 身份服务，面向并蒂莲和雅集提供统一的平�
 
 [M4 受控写入与独立验收](docs/m4.md) · [集中 v3](contracts/m4-central.md) · [双边写 v1](contracts/m4-direct.md) · [两端接入清单](docs/m4-integration.md)。契约已冻结，四类写入均默认关闭。运行 `make m4-direct` 离线核对双边向量与合成对端。运行 `make m4-joint MODE=all` 验证集中与双边写入。两种路径各自通过人工和自动审批配置，详见[本机联合报告](docs/verification/m4-joint-20261224/README.md)。
 
+[M5.0 契约与两仓交接](docs/m5.md) · [集中管理、参考程序和联合入口](docs/m5-operations.md) · [独立验证](docs/verification/m5-local/README.md)。012 支持显式多方只读委托，默认关闭。运行 `make m5` 验证迁移、撤销和两种模式的独立参考端。真实产品联合验收待两仓接入。
+
 ## 运行和验证
 
 需要 Go 1.27、Make、支持 `req -addext` 的 OpenSSL、Docker 和支持 `up --wait` 的 Docker Compose。竞态测试需要可用的 C 编译器。
@@ -81,6 +83,7 @@ make admin ARGS='grant yaji 00000000-0000-4000-8000-000000000001'
 | `OIAM_LISTEN_ADDR` | 服务默认监听 `127.0.0.1:18090`，对外 Host 须对应 issuer |
 | `OIAM_CLIENT_SECRET_FILE` | 仅登记时需要，32 至 256 个随机 URL 非保留字符，文件权限同主密钥 |
 | `OIAM_DELEGATION_ORIGIN` | 可选，单个雅集公开 HTTPS origin，设置后须同时配置 M2 内部监听。缺省关闭内置委托 |
+| `OIAM_M5` | 显式设 1 开启 M5 集中模式，沿用并蒂莲来源。仅 M5 时可省略旧雅集地址。见[运行说明](docs/m5-operations.md) |
 | `OIAM_DEV_PG_PORT` | 只供本地 Compose 使用，默认回环端口 15439 |
 | `OIAM_TEST_DATABASE_URL` | 仅供直接执行 Go 集成测试时指向专用回环库 `oiam_test`，`make integration` 自动配置 |
 
@@ -98,6 +101,7 @@ M2 的七个服务端配置项详见[接入配置](docs/m2.md#oiam-配置)。全
 - 009 增加委托密钥初始化标记、独立委托策略和一次性签发记录。保留 M2 数据。[关闭与回退](docs/m3.md#关闭与回退)须保留迁移头和撤销记录。
 - 010 固定每个 issuer 的委托资源，增加独立的管理校验值。已有唯一资源自动沿用。升级后先用正确的 `OIAM_DELEGATION_ORIGIN` 启动一次 `oiamd` 完成登记，再使用委托管理命令。历史资源冲突时[按说明核对](docs/m3.md#迁移与启动)。
 - 011 增加独立写策略、预览与步骤绑定和签发审计。保留 010 登记及禁用。每次守护进程启动使存量写决定失效。详见 [M4 升级与回退](docs/m4.md#停写与回退)。
+- 012 增加多实例登记、关联策略、独立短期授权与撤销流。保留旧信任和历史状态。启动会废止未过期 M5 授权，回退保留 012，见 [M5 操作说明](docs/m5-operations.md)。
 
 OIDC 签名轮换使用 `rotate`，保留主密钥。丢失或直接替换主密钥会使原签名私钥无法解密，重启将失败。备份和恢复应配对验证数据库、主密钥、issuer 及撤销状态。禁止在日志、工单、提交和测试报告中记录凭据、授权码或完整回调查询。
 

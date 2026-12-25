@@ -197,3 +197,7 @@ M4 才接受 `purpose=reviewed_write`。申请和断言同时增加 `constraints
 ## M4 双边受控写入
 
 双边模式冻结为 `yaji-direct-reviewed-write-v1`。参见[独立登记、报文和单跳撤销](m4-direct.md)、[共享业务约束](m4-business.md)、[双边向量](m4-direct.json)、[Go](m4_direct_test.go) 和 [Python](test_m4_direct.py)。不改变 `yaji-direct-read-v1`。部署、混跑、验证和回退见 [M4 交接](../docs/m4.md)。
+
+## M5 多方只读委托
+
+[版本与接入清单](../docs/m5.md) · [m5-read-1](m5/protocol.md) · [冻结摘要](m5.sha256)。用 `make m5-vectors` 运行独立校验。旧报文不变。

@@ -39,7 +39,7 @@ async def _until(predicate):
 
 
 @asynccontextmanager
-async def transport(r, test_session_factory, monkeypatch):
+async def transport(r, test_session_factory, monkeypatch, *, connector_path=None):
     """Use a new fixture runtime, before any Agent process has started."""
     monkeypatch.setattr(streams, "async_session_factory", test_session_factory)
     monkeypatch.syspath_prepend(str(base.ROOT / "agent"))
@@ -56,6 +56,7 @@ async def transport(r, test_session_factory, monkeypatch):
             r.settings, "agent_assets_api_url", "http://" + host + "/api/internal/agent-assets"
         )
         chat = _Chat(r, test_session_factory, AgentServer, host)
+        chat.tool_path = connector_path or base.chat_test.LOOKUP
         config = uvicorn.Config(
             chat.serve,
             interface="asgi3",
@@ -86,7 +87,7 @@ class _Chat:
     async def serve(self, scope, receive, send):
         # A browser must never be driven through an OAuth redirect by this query.
         if scope["type"] == "http":
-            assert scope["path"] == base.chat_test.LOOKUP and scope["method"] == "POST"
+            assert scope["path"] == self.tool_path and scope["method"] == "POST"
             self.tool_posts += 1
             return await base.app(scope, receive, send)
         try:
@@ -135,7 +136,8 @@ class _Chat:
                         "AGENT_ASSETS_API_URL",
                         "AGENT_ASSETS_API_TOKEN",
                         "AGENT_YAJI_ENABLED",
-                    )
+                        "AGENT_CONNECTOR_TOOLS",
+                    ) if k in env
                 }
             r.asset_env = self.envs[sid]
             assert r.asset_env["AGENT_ASSETS_API_URL"] == r.settings.agent_assets_api_url

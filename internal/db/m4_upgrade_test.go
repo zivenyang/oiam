@@ -56,7 +56,7 @@ func TestM4UpgradeFrom010(t *testing.T) {
 	must(store.StartWriteEpoch(ctx))
 	var ok bool
 	must(pool.QueryRow(ctx, `SELECT write_epoch=1 AND oidc_initialized AND delegation_initialized
- AND (SELECT count(*) FROM schema_migrations)=11
+ AND (SELECT count(*) FROM schema_migrations)=12
  AND EXISTS(SELECT FROM signing_keys WHERE purpose='oidc' AND kid=$1)
  AND EXISTS(SELECT FROM signing_keys WHERE purpose='delegation' AND kid=$2)
  AND EXISTS(SELECT FROM app_grants WHERE policy_version=$3 AND subject=$4)

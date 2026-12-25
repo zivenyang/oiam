@@ -334,7 +334,7 @@ def main(work, stack):
     STAGE = "first administrator and migrations"
     admin("local-bootstrap", "-username", "curator", password=root)
     admin("migrate-status", "-require-current")
-    assert sql("select max(version) from schema_migrations") == "44"
+    assert sql("select max(version) from schema_migrations") == "45"
     assert sql("select count(*) from users") == "1"
     STAGE = "local-only startup"
     proc = sp.Popen([work / "yajid"], cwd=work, env=cfg, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
@@ -361,7 +361,7 @@ def main(work, stack):
     stack.callback(relay.shutdown)
     manager = user().signin("curator", root, role="admin")
     assert sql("select count(*) from platform_subjects") == "0"
-    note("fresh 0044, PostgreSQL 16 + RustFS, local admin login, no upstream identity config")
+    note("fresh 0045, PostgreSQL 16 + RustFS, local admin login, no upstream identity config")
     STAGE = "admin guard and registration"
     management = "/api/admin/members/"
     manager.check("POST", management + manager.uid + "/disable", {"reason": "guard"}, 409)

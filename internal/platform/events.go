@@ -134,7 +134,14 @@ func enqueueRevoked(ctx context.Context, tx pgx.Tx, sub, sid string, version int
 
 func queueIdentity(ctx context.Context, tx pgx.Tx, event v1.Event) error {
 	_, err := tx.Exec(ctx, `INSERT INTO identity_jobs(kind,issuer,subject,subject_version,occurred_at,platform_sid,status,reason)
-        VALUES ($1,(SELECT issuer FROM issuer_config WHERE singleton),$2,$3,$4,NULLIF($5,'')::uuid,NULLIF($6,''),NULLIF($7,''))`,
+        SELECT $1,issuer,$2,$3,$4,NULLIF($5,'')::uuid,NULLIF($6,''),NULLIF($7,'') FROM issuer_config
+        WHERE singleton AND CASE WHEN $1='session.revoked' THEN
+          EXISTS(SELECT FROM platform_sessions WHERE id=NULLIF($5,'')::uuid AND legacy_bound)
+        ELSE EXISTS(SELECT FROM m5_legacy_subjects WHERE subject=$2)
+          OR NOT EXISTS(SELECT FROM m5_instances)
+          OR EXISTS(SELECT FROM app_grants WHERE app_id='yaji' AND subject=$2)
+          OR EXISTS(SELECT FROM audit_events WHERE subject=$2 AND client_id='yaji-web')
+          OR EXISTS(SELECT FROM delegation_policies WHERE subject=$2) END`,
 		event.Type, event.Sub, event.SubjectVersion, event.OccurredAt, event.PlatformSID, event.Status, event.Reason)
 	return err
 }

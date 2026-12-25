@@ -1,0 +1,9 @@
+contracts/m5/check.py: OK
+contracts/m5/peers.md: OK
+contracts/m5/protocol.md: OK
+contracts/m5/registrations.json: OK
+contracts/m5/vectors.json: OK
+contracts/m5/vectors_test.go: OK
+PASS M5 central + direct: 24 rejections and two state traces
+..                                                                       [100%]
+2 passed, 2 warnings in 16.85s

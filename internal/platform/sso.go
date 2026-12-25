@@ -122,6 +122,10 @@ func (s SSO) Confirm(ctx context.Context, id, ref, key string) (v1.Completion, e
 // liveLogin observes the source outside issuance locks. Both entry points
 // commit newer versions and shorter deadlines even when issuance then fails.
 func (s SSO) liveLogin(ctx context.Context, ref string) (login.Identity, error) {
+	return s.liveLoginFor(ctx, ref, "yaji")
+}
+
+func (s SSO) liveLoginFor(ctx context.Context, ref, app string) (login.Identity, error) {
 	session, err := s.Session(ctx, ref)
 	if err != nil {
 		return login.Identity{}, err
@@ -143,9 +147,19 @@ func (s SSO) liveLogin(ctx context.Context, ref string) (login.Identity, error) 
 	// subsequent transaction cannot issue a completion code.
 	var observed bool
 	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		// An authoritative change of identity or authentication time on
+		// an existing reference permanently invalidates the old login.
+		var mismatch bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM platform_sessions
+          WHERE source_hash=$1 AND (subject<>$2 OR auth_time<>$3))`, digest(ref), user.Subject, user.AuthTime).Scan(&mismatch); err != nil {
+			return err
+		}
+		if mismatch {
+			return revokeLogin(ctx, tx, v1.Event{LoginSID: ref, Reason: "revoked"})
+		}
 		var admitted bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM app_grants
-			WHERE subject=$1 AND app_id='yaji')`, user.Subject).Scan(&admitted); err != nil {
+			WHERE subject=$1 AND app_id=$2)`, user.Subject, app).Scan(&admitted); err != nil {
 			return err
 		}
 		var err error

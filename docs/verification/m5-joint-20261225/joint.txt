@@ -1,0 +1,16 @@
+docs/m5.md: OK
+contracts/m5/check.py: OK
+contracts/m5/peers.md: OK
+contracts/m5/protocol.md: OK
+contracts/m5/registrations.json: OK
+contracts/m5/vectors.json: OK
+contracts/m5/vectors_test.go: OK
+PASS M5 central + direct: 24 rejections and two state traces
+ok  	command-line-arguments	0.514s
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.002s
+
+OK
+{"checks": {"a_knowledge": true, "a_yaji": true, "b_knowledge_denied": true, "b_yaji": true, "capability_revoke": true, "client_revoke": true, "global_disable": true, "independent_members": true, "instance_disable": true, "instance_rotation": true, "knowledge_acl": true, "no_platform_config": true, "no_platform_db": true, "no_platform_process": true, "no_platform_traffic": true, "oauth_consent": true, "offline_delivery": true, "reconciliation": true, "restore_denied": true, "same_head_rollback": true, "shared_member": true, "upgrade": true, "write_family_stop": true}, "heads": {"ai-cloud": "e97289fbb7c3c01249ec2b61e3f021e6dfbdf544", "oiam": "540eea96c3181adf18a5b514e3b0ae90347e8b20", "yaji": "63d147d22a4ff5fbb2fbf8d33939f3c85ff1d0a1"}, "manifest_sha256": "f6799654b1cb16cd7fd0c5e452c54f321b966b182ff5a3d58d014d37ff22c336", "migrations": {"ai-cloud": "047", "oiam": "absent", "yaji": "0045"}, "mode": "direct", "products": {"ai-cloud": "real", "example-assistant": "reference", "example-knowledge": "reference", "oiam": "absent", "yaji": "real"}, "version": "m5-read-1"}
+{"checks": {"a_knowledge": true, "a_yaji": true, "b_knowledge_denied": true, "b_yaji": true, "capability_revoke": true, "client_revoke": true, "global_disable": true, "independent_members": true, "instance_disable": true, "instance_rotation": true, "knowledge_acl": true, "oauth_consent": true, "offline_delivery": true, "reconciliation": true, "restore_denied": true, "same_head_rollback": true, "shared_member": true, "source_handoff": true, "upgrade": true, "write_family_stop": true}, "heads": {"ai-cloud": "e97289fbb7c3c01249ec2b61e3f021e6dfbdf544", "oiam": "540eea96c3181adf18a5b514e3b0ae90347e8b20", "yaji": "63d147d22a4ff5fbb2fbf8d33939f3c85ff1d0a1"}, "manifest_sha256": "f6799654b1cb16cd7fd0c5e452c54f321b966b182ff5a3d58d014d37ff22c336", "migrations": {"ai-cloud": "047", "oiam": "012", "yaji": "0045"}, "mode": "central", "products": {"ai-cloud": "real", "example-assistant": "reference", "example-knowledge": "reference", "oiam": "real", "yaji": "real"}, "version": "m5-read-1"}

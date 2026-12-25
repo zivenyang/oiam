@@ -26,7 +26,7 @@ from scenarios import (
     reader,
     interrupted,
 )
-from matrix import verify_sql
+from matrix import verify_m5_off, verify_sql
 
 ROOT = Path(__file__).resolve().parents[3]
 chat = peers.chat
@@ -96,14 +96,14 @@ async def check_db(stack, lab, work, mode):
     db = lab.db
     assert await cloud.fetchval(
         "select array_agg(version_num) from alembic_version"
-    ) == ["046"]
+    ) == ["047"]
     await verify_sql(db, ROOT / "yaji/backend/migrations")
-    assert await db.fetchval("select max(version) from schema_migrations") == 44
+    assert await db.fetchval("select max(version) from schema_migrations") == 45
     issuer = None
     if mode == "central":
         issuer = await connect("issuer")
         await verify_sql(issuer, ROOT / "oiam/migrations")
-        assert await issuer.fetchval("select count(*) from schema_migrations") == 11
+        assert await issuer.fetchval("select count(*) from schema_migrations") == 12
         assert (
             await issuer.fetchval("select count(*) from write_policies where enabled")
             == 4
@@ -128,10 +128,11 @@ async def check_db(stack, lab, work, mode):
     ):
         assert not await db.fetchval("select count(*) from " + table)
     note(
-        f"{mode} {lab.profile}, 046/0044, "
-        + ("oiam 011" if issuer else "no issuer DB or oiam process")
+        f"{mode} {lab.profile}, 047/0045, "
+        + ("oiam 012" if issuer else "no issuer DB or oiam process")
         + ", zero members/Web/OAuth/works"
     )
+    await verify_m5_off(cloud, db, issuer)
     return cloud, issuer
 
 
@@ -466,3 +467,5 @@ async def test_live(
                 )
             note(f"{steps} committed steps, distinct operation IDs, one author")
             await fault_and_logout(i, cloud, issuer, note)
+            await verify_m5_off(cloud, lab.db, issuer)
+            note("M5 registrations, grants and events empty before and after M4")
